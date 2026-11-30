@@ -22,6 +22,7 @@ button, input { font: inherit; }
 button { text-align: inherit; }
 button, a, summary { -webkit-tap-highlight-color: transparent; }
 :is(button, a, summary, input, [tabindex]):focus-visible { outline: 2px solid var(--lime); outline-offset: 4px; }
+#audit-query:focus-visible { outline: none !important; outline-offset: none !important; }
 button { transition: background-color 150ms ease, color 150ms ease, transform 150ms ease; }
 button:active { transform: scale(.98); }
 button svg, a svg { flex-shrink: 0; }
