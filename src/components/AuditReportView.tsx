@@ -1,19 +1,30 @@
 import { ArrowRight, ArrowUpRight, Flag, Megaphone } from "lucide-react";
+import Image from "next/image";
 import type { AuditReport } from "@/types/audit";
 import { ContradictionCard } from "./ContradictionCard";
 import { EvidenceDrawer } from "./EvidenceDrawer";
 import { safeLink, sourceNames } from "./auditDisplay";
 
+const meanings = {
+  "OVERHYPED": "The pitch promises more than reviewers experienced.",
+  "MIXED REALITY": "Reviewers back some claims and raise doubts about others.",
+  "LEGIT HYPE": "The available reviews support the promotional claims.",
+  "INSUFFICIENT DATA": "There is too little comparable evidence to judge the claims.",
+};
+
 export function AuditReportView({ report, onAlternative }: { report: AuditReport; onAlternative: (name: string) => void }) {
   const { scores, sponsorSignals } = report;
+  const thumbnail = safeLink(report.imageUrl);
   return <article className="report" aria-label="Reality audit report">
     <header className="verdict">
       <div><div className="api-list"><span className="tag">{report.entityType}</span><span className="tag">{report.cached ? "Cached report" : "Live report"}</span></div>
-        <h2>{report.entityName}</h2><strong className="verdict-stamp">{report.verdictLabel}</strong>
+        <div className="subject">{thumbnail && <Image src={thumbnail} alt="" width={52} height={52} unoptimized/>}<h2>{report.entityName}</h2></div>
+        <strong className="verdict-stamp">{report.verdictLabel}</strong>
+        <div className="verdict-context"><span className="tag">Confidence {scores.confidence}%</span>{meanings[report.verdictLabel]}</div>
         <p>{report.verdictSummary}</p></div>
-      <div className="scores"><div className="gap"><span>Hype gap<small>Hype minus reality</small></span>
+      <div className="scores"><div className={"gap" + (scores.hypeGap > 0 ? " positive" : "")}><span>Hype gap<small>Hype minus reality</small></span>
         <strong>{scores.hypeGap > 0 ? "+" : ""}{scores.hypeGap} <small>pts</small></strong></div>
-        <div className="meters">{[["Hype score", scores.hypeScore], ["Reality score", scores.realityScore]].map(([label, score]) =>
+        <div className="meters">{[["Promotional intensity", scores.hypeScore], [report.entityType === "PLACE" ? "Visitor experience" : "Buyer experience", scores.realityScore]].map(([label, score]) =>
           <div className="meter" key={label}><span>{label}</span><b>{score}<small>/100</small></b>
             <meter aria-label={String(label)} min={0} max={100} value={Number(score)}/></div>)}</div>
       </div>
