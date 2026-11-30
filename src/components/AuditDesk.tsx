@@ -59,7 +59,7 @@ export function AuditDesk({ preview }: { preview: SerumPreview }) {
               : <div className="workspace-head"><h1>Audit desk</h1><button type="button" className="quiet" onClick={newAudit}><ArrowLeft size={15}/> New audit</button></div>}
             {input}
           </section>
-          {idle && <button type="button" className="featured" aria-label="Open featured skincare serum demo"
+          {idle && <button type="button" className="featured" aria-label="Open featured fine oats demo"
             onClick={() => runDemo(demos[0].id, demos[0].title)}>
             <span className="feature-image">
               <Image src={serumImage} alt="A fine oats product in a packaging" fill priority sizes="(max-width: 760px) 100vw, 40vw"/>

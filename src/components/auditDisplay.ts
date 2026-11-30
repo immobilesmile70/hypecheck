@@ -7,7 +7,7 @@ export const sourceNames: Record<SourceKey, string> = {
 };
 
 export const demos = [
-  { id: "viral-skincare-serum", title: "Skincare serum", kind: "Product" },
+  { id: "fine-oats", title: "Oats", kind: "Product" },
   { id: "viral-budget-earbuds", title: "Budget earbuds", kind: "Product" },
   { id: "viral-aesthetic-cafe", title: "Aesthetic café", kind: "Place" },
 ] as const;
