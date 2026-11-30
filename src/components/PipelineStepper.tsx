@@ -2,6 +2,10 @@ import { Check, CircleAlert, LoaderCircle, Minus } from "lucide-react";
 import type { AuditClient } from "@/hooks/useAuditStream";
 import { sourceNames } from "./auditDisplay";
 
+const stageNames: Record<string, string> = {
+  ingest: "Identify input", router: "Choose sources", synthesize: "Compare evidence",
+};
+
 export function PipelineStepper({ audit }: { audit: AuditClient }) {
   const { stages, routerPlan, status } = audit;
   const log = <div className="pipeline-body">
@@ -10,7 +14,7 @@ export function PipelineStepper({ audit }: { audit: AuditClient }) {
     <ol>{stages.map(step => {
       const Icon = { running: LoaderCircle, done: Check, skipped: Minus, error: CircleAlert }[step.status];
       return <li key={step.stage + (step.source ?? "")} className={"stage " + step.status}>
-        <Icon size={16} /><b>{step.source ? sourceNames[step.source] : step.stage}</b>
+        <Icon size={16} /><b>{step.source ? sourceNames[step.source] : stageNames[step.stage] ?? step.stage}</b>
         <span>{step.detail}</span><small>{step.status}</small>
       </li>;
     })}</ol>

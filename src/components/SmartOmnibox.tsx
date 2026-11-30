@@ -10,12 +10,13 @@ interface Props {
   audit: AuditClient;
   query: string;
   onQuery: (value: string) => void;
+  onSubmitAudit: () => void;
   onDemo: (id: string, title: string) => void;
 }
 
 const icons = [FlaskConical, Headphones, MapPin];
 
-export function SmartOmnibox({ audit, query, onQuery, onDemo }: Props) {
+export function SmartOmnibox({ audit, query, onQuery, onDemo, onSubmitAudit }: Props) {
   const picker = useRef<HTMLInputElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const [attachment, setAttachment] = useState<{ file: File; url: string } | null>(null);
@@ -45,6 +46,7 @@ export function SmartOmnibox({ audit, query, onQuery, onDemo }: Props) {
       return;
     }
     setIssue("");
+    onSubmitAudit();
     void audit.start({ inputType: attachment ? "screenshot" : detected.inputType, query: detected.query || undefined }, attachment?.file);
   }
 
@@ -62,7 +64,7 @@ export function SmartOmnibox({ audit, query, onQuery, onDemo }: Props) {
       <div className={"input-shell" + (dragging ? " dragging" : "")}>
         <Search aria-hidden="true" size={19} />
         <input id="audit-query" ref={field} value={query} maxLength={4000} autoComplete="off"
-          placeholder="Paste a link or enter a name" onChange={event => { onQuery(event.target.value); setIssue(""); }}
+          placeholder="Name, Flipkart or Maps link" onChange={event => { onQuery(event.target.value); setIssue(""); }}
           aria-describedby="upload-hint" />
         <button type="button" className="attach-button" title="Attach a screenshot" aria-label="Attach a screenshot"
           onClick={() => picker.current?.click()}><Paperclip size={18} /></button>
@@ -75,7 +77,7 @@ export function SmartOmnibox({ audit, query, onQuery, onDemo }: Props) {
         <span>{attachment.file.name || "Pasted screenshot"}</span>
         <button type="button" aria-label="Remove screenshot" onClick={() => setAttachment(null)}><X size={16} /></button>
       </div>}
-      <p className="upload-hint" id="upload-hint"><Camera size={14} /> Drop or paste a screenshot here</p>
+      <p className="upload-hint" id="upload-hint"><Camera size={14} /> Drop a screenshot or paste with Ctrl / ⌘ + V</p>
     </form>
     {fallback && <div className="fallback" role="status">
       <p>{fallback.reason}</p>

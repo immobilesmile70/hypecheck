@@ -9,11 +9,10 @@ import { AuditReportView } from "./AuditReportView";
 import { PipelineStepper } from "./PipelineStepper";
 import { SmartOmnibox } from "./SmartOmnibox";
 import { demos } from "./auditDisplay";
+import { LandingWalkthrough, type SerumPreview } from "./LandingWalkthrough";
 import serumImage from "./assets/serum-study.webp";
 
-interface Preview { gap: number; claim: string; author: string; review: string; rating: number }
-
-export function AuditDesk({ preview }: { preview: Preview }) {
+export function AuditDesk({ preview }: { preview: SerumPreview }) {
   const audit = useAuditStream();
   const [query, setQuery] = useState("");
   const [inputKey, setInputKey] = useState(0);
@@ -25,7 +24,7 @@ export function AuditDesk({ preview }: { preview: Preview }) {
   function prepare(value: string) {
     setQuery(value);
     setInputKey(key => key + 1);
-    window.scrollTo({ top: 0, behavior: "instant" });
+    scrollToDesk();
   }
   function runDemo(id: string, name: string) {
     prepare(name);
@@ -34,9 +33,14 @@ export function AuditDesk({ preview }: { preview: Preview }) {
   function newAudit() {
     audit.reset();
     prepare("");
-    requestAnimationFrame(() => document.getElementById("audit-query")?.focus());
+    requestAnimationFrame(() => document.getElementById("audit-query")?.focus({ preventScroll: true }));
   }
-  const input = <SmartOmnibox key={inputKey} audit={audit} query={query} onQuery={setQuery} onDemo={runDemo}/>;
+  function scrollToDesk() {
+    method.current?.close();
+    requestAnimationFrame(() => window.scrollTo({ top: 0,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }));
+  }
+  const input = <SmartOmnibox key={inputKey} audit={audit} query={query} onQuery={setQuery} onDemo={runDemo} onSubmitAudit={scrollToDesk}/>;
 
   return <div className="app-shell">
     <a className="skip-link" href="#desk">Skip to audit desk</a>
@@ -50,27 +54,22 @@ export function AuditDesk({ preview }: { preview: Preview }) {
         <div className={idle ? "lead" : "workspace-input"}>
           <section className={idle ? "lead-copy" : "active-input"}>
             {idle ? <><h1>Look past<br/><em>the hype.</em></h1>
-            <p className="lede">Check viral claims against buyer reviews, local experiences and the people who tried them.</p></>
+            <p className="lede">Check the pitch against the reviews. Start with a name, ad screenshot, or link from Flipkart, Myntra, Google Maps, YouTube Shorts, X or Instagram Reels.</p></>
               : <div className="workspace-head"><h1>Audit desk</h1><button type="button" className="quiet" onClick={newAudit}><ArrowLeft size={15}/> New audit</button></div>}
             {input}
           </section>
           {idle && <button type="button" className="featured" aria-label="Open featured skincare serum demo"
             onClick={() => runDemo(demos[0].id, demos[0].title)}>
             <span className="feature-image">
-              <Image src={serumImage} alt="An amber serum bottle photographed on an olive-green surface" fill priority sizes="(max-width: 760px) 100vw, 36vw"/>
+              <Image src={serumImage} alt="A glossy serum drop on polished glass beside a streak catching fibres on a swatch" fill priority sizes="(max-width: 760px) 100vw, 40vw"/>
               <span className="feature-label"><Focus size={14}/> Featured demo</span>
+              <span className="photo-scores"><span>Hype <b>{preview.hype}</b></span><span>Reality <b>{preview.reality}</b></span></span>
             </span>
             <span className="feature-caption"><span><small>Product investigation</small><strong>Glass-skin serum</strong></span>
               <span className="open-icon"><ArrowUpRight size={22}/></span></span>
           </button>}
         </div>
-        {idle ? <section className="excerpt"><header><h2>Inside the serum audit</h2>
-          <span className="tag">Demo evidence</span></header>
-          <div className="excerpt-grid"><figure><figcaption>The creator claim</figcaption><blockquote>“{preview.claim}”</blockquote>
-            <small>{preview.author}</small></figure>
-            <figure><figcaption>The buyer review</figcaption><blockquote>“{preview.review}”</blockquote><small>Sample Amazon review · {preview.rating}/5</small></figure>
-            <div className="excerpt-gap"><span>Hype gap</span><strong>{preview.gap}<small> pts</small></strong></div>
-          </div></section>
+        {idle ? <LandingWalkthrough preview={preview} onOpen={() => runDemo(demos[0].id, demos[0].title)}/>
        : <>
         <div role="status" className="sr-only">{audit.status === "complete" ? "Audit complete. The reality audit report is ready." : audit.status}</div>
         {sampleNotice && <p className="sample-notice">{sampleNotice}</p>}
