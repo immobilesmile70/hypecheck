@@ -38,7 +38,7 @@ For live integration work, copy `.env.example` to `.env.local` and fill in the s
 SCRAPINGDOG_API_KEY=
 LLM_API_KEY=
 LLM_BASE_URL=https://openrouter.ai/api/v1
-LLM_MODEL=google/gemini-2.5-flash-lite
+LLM_MODEL=openrouter/free
 BLOB_READ_WRITE_TOKEN=
 UPSTASH_REDIS_REST_URL=
 UPSTASH_REDIS_REST_TOKEN=
