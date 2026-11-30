@@ -1,0 +1,152 @@
+{
+  "id": "viral-aesthetic-cafe",
+  "entityName": "Apricot Yard Café (demo)",
+  "entityType": "PLACE",
+  "cached": true,
+  "generatedAt": "2026-11-30T00:00:00Z",
+  "verdictLabel": "OVERHYPED",
+  "verdictSummary": "The courtyard photographs well, but two sample visitors waited over 40 minutes and a third questioned the brunch price.",
+  "scores": {
+    "hypeScore": 87,
+    "realityScore": 45,
+    "hypeGap": 42,
+    "confidence": 46
+  },
+  "sponsorSignals": {
+    "detected": true,
+    "matchedPhrases": [
+      "partnered with"
+    ],
+    "flaggedCreators": [
+      "Demo City Walks"
+    ]
+  },
+  "contradictions": [
+    {
+      "id": "comparison-1",
+      "aspect": "Weekend seating",
+      "severity": "high",
+      "hypeClaim": {
+        "quote": "I partnered with Apricot Yard this weekend. Walk straight in for a quiet Saturday breakfast.",
+        "source": "social",
+        "author": "Demo City Walks",
+        "sponsoredSignal": true
+      },
+      "realityCheck": {
+        "summary": "Two sample visitors waited over forty minutes.",
+        "statLabel": "2 of 3 sample reviews",
+        "quotes": [
+          {
+            "text": "We joined at 10:10 and got a table at 10:57.",
+            "rating": 1,
+            "source": "google_maps",
+            "author": "Demo reviewer 1"
+          },
+          {
+            "text": "Forty-five minutes in the queue and no place to sit with my mum.",
+            "rating": 1,
+            "source": "google_maps",
+            "author": "Demo reviewer 2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "comparison-2",
+      "aspect": "Brunch value",
+      "severity": "medium",
+      "hypeClaim": {
+        "quote": "A full brunch for the price of a coffee.",
+        "source": "social",
+        "author": "Demo City Walks",
+        "sponsoredSignal": true
+      },
+      "realityCheck": {
+        "summary": "A sample visitor paid ₹540 for toast and coffee.",
+        "statLabel": "1 of 3 sample reviews",
+        "quotes": [
+          {
+            "text": "The bill was ₹540 for toast and a small flat white.",
+            "rating": 2,
+            "source": "google_maps",
+            "author": "Demo reviewer 3"
+          }
+        ]
+      }
+    }
+  ],
+  "redFlags": [
+    {
+      "label": "Weekend seating",
+      "frequency": "2 of 3 sample reviews",
+      "source": "google_maps"
+    },
+    {
+      "label": "Brunch value",
+      "frequency": "1 of 3 sample reviews",
+      "source": "google_maps"
+    }
+  ],
+  "alternatives": [
+    {
+      "name": "Station Lane Canteen (demo)",
+      "reason": "A sample local thread recommends its breakfast counter before the morning rush."
+    }
+  ],
+  "sourceStatus": {
+    "google_lens": {
+      "status": "skipped",
+      "count": 0
+    },
+    "amazon": {
+      "status": "skipped",
+      "count": 0
+    },
+    "google_maps": {
+      "status": "cached",
+      "count": 3,
+      "note": "Illustrative demo evidence."
+    },
+    "youtube": {
+      "status": "skipped",
+      "count": 0
+    },
+    "google_reddit": {
+      "status": "cached",
+      "count": 1,
+      "note": "Illustrative demo evidence."
+    },
+    "google_ai_overview": {
+      "status": "skipped",
+      "count": 0
+    }
+  },
+  "rawEvidence": {
+    "maps": [
+      {
+        "text": "We joined at 10:10 and got a table at 10:57.",
+        "rating": 1,
+        "source": "google_maps",
+        "author": "Demo reviewer 1"
+      },
+      {
+        "text": "Forty-five minutes in the queue and no place to sit with my mum.",
+        "rating": 1,
+        "source": "google_maps",
+        "author": "Demo reviewer 2"
+      },
+      {
+        "text": "The bill was ₹540 for toast and a small flat white.",
+        "rating": 2,
+        "source": "google_maps",
+        "author": "Demo reviewer 3"
+      }
+    ],
+    "reddit": [
+      {
+        "title": "Demo alternatives discussion",
+        "snippet": "For a quick weekend breakfast I go to Station Lane Canteen before nine."
+      }
+    ]
+  }
+}

@@ -1,0 +1,171 @@
+{
+  "id": "viral-skincare-serum",
+  "entityName": "Glass-skin serum routine (demo)",
+  "entityType": "PRODUCT",
+  "cached": true,
+  "generatedAt": "2026-11-30T00:00:00Z",
+  "verdictLabel": "MIXED REALITY",
+  "verdictSummary": "The demo buyers like the initial shine, but two describe a sticky finish and one sees no change in texture.",
+  "scores": {
+    "hypeScore": 83,
+    "realityScore": 54,
+    "hypeGap": 29,
+    "confidence": 46
+  },
+  "sponsorSignals": {
+    "detected": true,
+    "matchedPhrases": [
+      "use my code"
+    ],
+    "flaggedCreators": [
+      "Demo Glow Diary"
+    ]
+  },
+  "contradictions": [
+    {
+      "id": "comparison-1",
+      "aspect": "Finish under makeup",
+      "severity": "high",
+      "hypeClaim": {
+        "quote": "A second layer disappears before your foundation goes on. Use my code for ten per cent off.",
+        "source": "social",
+        "author": "Demo Glow Diary",
+        "sponsoredSignal": true
+      },
+      "realityCheck": {
+        "summary": "Two of three sample buyers noticed tackiness.",
+        "statLabel": "2 of 3 sample reviews",
+        "quotes": [
+          {
+            "text": "Layer two stayed sticky enough to catch my foundation.",
+            "rating": 2,
+            "source": "amazon",
+            "verified": true,
+            "author": "Demo reviewer 1"
+          },
+          {
+            "text": "My fringe stuck to my forehead until the serum dried.",
+            "rating": 3,
+            "source": "amazon",
+            "verified": true,
+            "author": "Demo reviewer 2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "comparison-2",
+      "aspect": "Visible texture",
+      "severity": "medium",
+      "hypeClaim": {
+        "quote": "poreless, luminous skin",
+        "source": "youtube",
+        "videoId": "SD6UZaCFM1o",
+        "timestampSec": 45,
+        "url": "https://www.youtube.com/watch?v=SD6UZaCFM1o&t=45s",
+        "author": "Katie Hoke (description excerpt; link opens the Serum Info chapter)"
+      },
+      "realityCheck": {
+        "summary": "One sample buyer noticed shine without a change in texture.",
+        "statLabel": "1 of 3 sample reviews",
+        "quotes": [
+          {
+            "text": "The shine was there, but the pores on my nose looked the same.",
+            "rating": 3,
+            "source": "amazon",
+            "verified": true,
+            "author": "Demo reviewer 3"
+          }
+        ]
+      }
+    }
+  ],
+  "redFlags": [
+    {
+      "label": "Finish under makeup",
+      "frequency": "2 of 3 sample reviews",
+      "source": "amazon"
+    },
+    {
+      "label": "Visible texture",
+      "frequency": "1 of 3 sample reviews",
+      "source": "amazon"
+    }
+  ],
+  "alternatives": [
+    {
+      "name": "A single layer of fragrance-free gel moisturiser",
+      "reason": "One sample Reddit contributor preferred a single gel layer under foundation."
+    }
+  ],
+  "sourceStatus": {
+    "google_lens": {
+      "status": "skipped",
+      "count": 0
+    },
+    "amazon": {
+      "status": "cached",
+      "count": 3,
+      "note": "Illustrative demo evidence."
+    },
+    "google_maps": {
+      "status": "skipped",
+      "count": 0
+    },
+    "youtube": {
+      "status": "cached",
+      "count": 1,
+      "note": "Public chapter link and description excerpt for the demo."
+    },
+    "google_reddit": {
+      "status": "cached",
+      "count": 1,
+      "note": "Illustrative demo evidence."
+    },
+    "google_ai_overview": {
+      "status": "skipped",
+      "count": 0
+    }
+  },
+  "rawEvidence": {
+    "amazon": [
+      {
+        "text": "Layer two stayed sticky enough to catch my foundation.",
+        "rating": 2,
+        "source": "amazon",
+        "verified": true,
+        "author": "Demo reviewer 1"
+      },
+      {
+        "text": "My fringe stuck to my forehead until the serum dried.",
+        "rating": 3,
+        "source": "amazon",
+        "verified": true,
+        "author": "Demo reviewer 2"
+      },
+      {
+        "text": "The shine was there, but the pores on my nose looked the same.",
+        "rating": 3,
+        "source": "amazon",
+        "verified": true,
+        "author": "Demo reviewer 3"
+      }
+    ],
+    "reddit": [
+      {
+        "title": "Demo alternatives discussion",
+        "snippet": "I went back to one layer of fragrance-free gel moisturiser. It sat better under my base."
+      }
+    ],
+    "youtube": [
+      {
+        "quote": "poreless, luminous skin",
+        "source": "youtube",
+        "videoId": "SD6UZaCFM1o",
+        "timestampSec": 45,
+        "url": "https://www.youtube.com/watch?v=SD6UZaCFM1o&t=45s",
+        "author": "Katie Hoke (description excerpt; link opens the Serum Info chapter)"
+      }
+    ]
+  }
+}

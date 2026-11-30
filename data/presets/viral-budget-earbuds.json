@@ -1,0 +1,158 @@
+{
+  "id": "viral-budget-earbuds",
+  "entityName": "PocketBeat Mini (demo)",
+  "entityType": "PRODUCT",
+  "cached": true,
+  "generatedAt": "2026-11-30T00:00:00Z",
+  "verdictLabel": "OVERHYPED",
+  "verdictSummary": "Two of three demo buyers ran out of battery by lunch, and the third struggled to make calls outdoors.",
+  "scores": {
+    "hypeScore": 89,
+    "realityScore": 43,
+    "hypeGap": 46,
+    "confidence": 46
+  },
+  "sponsorSignals": {
+    "detected": true,
+    "matchedPhrases": [
+      "discount code"
+    ],
+    "flaggedCreators": [
+      "Demo Desk Audio"
+    ]
+  },
+  "contradictions": [
+    {
+      "id": "comparison-1",
+      "aspect": "Playback per charge",
+      "severity": "high",
+      "hypeClaim": {
+        "quote": "One charge covers a full eight-hour shift. My discount code is in the caption.",
+        "source": "social",
+        "author": "Demo Desk Audio",
+        "sponsoredSignal": true
+      },
+      "realityCheck": {
+        "summary": "Two sample buyers measured less than four hours.",
+        "statLabel": "2 of 3 sample reviews",
+        "quotes": [
+          {
+            "text": "I started at nine and the left bud died at half twelve.",
+            "rating": 2,
+            "source": "amazon",
+            "verified": true,
+            "author": "Demo reviewer 1"
+          },
+          {
+            "text": "I got three hours and forty minutes with the volume halfway up.",
+            "rating": 2,
+            "source": "amazon",
+            "verified": true,
+            "author": "Demo reviewer 2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "comparison-2",
+      "aspect": "Microphone in traffic",
+      "severity": "medium",
+      "hypeClaim": {
+        "quote": "You can take a call right beside traffic.",
+        "source": "social",
+        "author": "Demo Desk Audio",
+        "sponsoredSignal": true
+      },
+      "realityCheck": {
+        "summary": "A sample buyer had to switch to the phone microphone.",
+        "statLabel": "1 of 3 sample reviews",
+        "quotes": [
+          {
+            "text": "My sister could hear the bus much better than she could hear me.",
+            "rating": 1,
+            "source": "amazon",
+            "verified": true,
+            "author": "Demo reviewer 3"
+          }
+        ]
+      }
+    }
+  ],
+  "redFlags": [
+    {
+      "label": "Playback per charge",
+      "frequency": "2 of 3 sample reviews",
+      "source": "amazon"
+    },
+    {
+      "label": "Microphone in traffic",
+      "frequency": "1 of 3 sample reviews",
+      "source": "amazon"
+    }
+  ],
+  "alternatives": [
+    {
+      "name": "Wired USB-C earbuds with an inline mic",
+      "reason": "The sample commuter thread recommends a wired mic for calls."
+    }
+  ],
+  "sourceStatus": {
+    "google_lens": {
+      "status": "skipped",
+      "count": 0
+    },
+    "amazon": {
+      "status": "cached",
+      "count": 3,
+      "note": "Illustrative demo evidence."
+    },
+    "google_maps": {
+      "status": "skipped",
+      "count": 0
+    },
+    "youtube": {
+      "status": "skipped",
+      "count": 0
+    },
+    "google_reddit": {
+      "status": "cached",
+      "count": 1,
+      "note": "Illustrative demo evidence."
+    },
+    "google_ai_overview": {
+      "status": "skipped",
+      "count": 0
+    }
+  },
+  "rawEvidence": {
+    "amazon": [
+      {
+        "text": "I started at nine and the left bud died at half twelve.",
+        "rating": 2,
+        "source": "amazon",
+        "verified": true,
+        "author": "Demo reviewer 1"
+      },
+      {
+        "text": "I got three hours and forty minutes with the volume halfway up.",
+        "rating": 2,
+        "source": "amazon",
+        "verified": true,
+        "author": "Demo reviewer 2"
+      },
+      {
+        "text": "My sister could hear the bus much better than she could hear me.",
+        "rating": 1,
+        "source": "amazon",
+        "verified": true,
+        "author": "Demo reviewer 3"
+      }
+    ],
+    "reddit": [
+      {
+        "title": "Demo alternatives discussion",
+        "snippet": "For bus calls I switched to wired USB-C earbuds with an inline mic. No battery to babysit."
+      }
+    ]
+  }
+}

@@ -1,19 +1,47 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { withCache } from "../cache";
+import { number } from "./fields";
 
-/** TODO(Member 1): implement authenticated GET, timeout, and transient retries inside the cache. */
-export async function scrapingdogGet<T>(
-  endpoint: string,
-  params: Record<string, string | number | boolean | undefined>,
-  _timeoutMs = 20_000,
-): Promise<T> {
-  const key = JSON.stringify([endpoint, params]);
-  const { data } = await withCache<T>(key, 3600, async () => {
-    throw new Error("Scrapingdog is unavailable in skeleton mode.");
+type Params = Record<string, string | number | boolean | undefined>;
+type Endpoint = "/account" | "/amazon/search" | "/amazon/reviews" | "/google_maps" | "/google_maps/reviews"
+  | "/google" | "/google/ai_overview" | "/google_lens" | "/youtube/search" | "/youtube/transcripts";
+
+/** A single deadline covers the fetch, response body, backoff, and any retry. */
+export async function scrapingdogGet<T>(endpoint: Endpoint, params: Params, timeoutMs = 20_000, ttlSeconds = 3600): Promise<T> {
+  const apiKey = process.env.SCRAPINGDOG_API_KEY;
+  const scope = endpoint === "/account" ? { account: apiKey, params } : params;
+  const result = await withCache("scrapingdog" + endpoint, scope, ttlSeconds, async () => {
+    if (!apiKey) throw new Error("Scrapingdog credentials are missing.");
+    const url = new URL("https://api.scrapingdog.com" + endpoint);
+    for (const [name, value] of Object.entries(params)) {
+      if (value !== undefined) url.searchParams.set(name, String(value));
+    }
+    url.searchParams.set("api_key", apiKey);
+    const signal = AbortSignal.timeout(timeoutMs);
+    for (let attempt = 0; ; attempt++) {
+      const response = await fetch(url, { signal, cache: "no-store", redirect: "error" });
+      if (response.ok) {
+        // Pagination links and account payloads can echo the credential. Strip it before caching.
+        return JSON.parse(await response.text(), (key, value: unknown) => {
+          if (/^api_?key$/i.test(key)) return undefined;
+          if (typeof value !== "string" || !value.includes(apiKey)) return value;
+          return value.replaceAll(apiKey, "[redacted]");
+        }) as T;
+      }
+      await response.body?.cancel();
+      if (attempt > 0 || ![429, 502, 503].includes(response.status)) {
+        throw new Error(`Scrapingdog ${endpoint} returned HTTP ${response.status}.`);
+      }
+      await delay(800, undefined, { signal });
+    }
   });
-  return data;
+  return result.data;
 }
 
-/** TODO(Member 1): read the account balance. Null indicates an unknown balance. */
+/** Read the account balance through the zero-credit account endpoint. */
 export async function checkRemainingCredits(): Promise<number | null> {
-  return null;
+  const result = await scrapingdogGet<Record<string, unknown>>("/account", {}, 20_000, 10);
+  const limit = number(result.requestLimit);
+  const used = number(result.requestUsed);
+  return limit !== undefined && used !== undefined ? Math.max(0, limit - used) : null;
 }
