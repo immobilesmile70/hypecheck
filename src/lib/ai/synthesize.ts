@@ -52,15 +52,29 @@ export function sourceStatuses(evidence: AuditEvidence, failures: Partial<Record
   return sourceStatus;
 }
 
+function matchingTitle(candidate: string | undefined, anchor: string) {
+  if (!candidate) return undefined;
+  const tokens = (anchor.toLowerCase().match(/[a-z0-9]{3,}/g) ?? [])
+    .filter(w => !/^(?:with|for|the|and|pack|online|india|buy|250ml|100g)$/.test(w));
+  if (!tokens.length) return candidate;
+  const lower = candidate.toLowerCase();
+  return tokens.some(token => lower.includes(token)) ? candidate : undefined;
+}
+
 export async function synthesize(plan: RouterPlan, evidence: AuditEvidence, failures: Partial<Record<SourceKey, string>> = {},
   signal = new AbortController().signal): Promise<AuditReport> {
   const sourceStatus = sourceStatuses(evidence, failures);
   const excerpts = excerptsFrom(evidence);
   const { scores, sponsorSignals, comparable, realityCount, hypeCount } = metricsFor(evidence, excerpts, sourceStatus);
   const realityBasis = realityCount ? realityCount + " review and community excerpts" : "the customer rating";
+  const entityName = matchingTitle(evidence.flipkart?.title, plan.entityName)
+    || matchingTitle(evidence.myntra?.title, plan.entityName)
+    || evidence.maps?.name
+    || evidence.amazon?.title
+    || plan.entityName;
   const report: AuditReport = {
     id: randomUUID(), generatedAt: new Date().toISOString(), cached: false,
-    entityType: plan.entityType, entityName: evidence.flipkart?.title || evidence.myntra?.title || evidence.maps?.name || evidence.amazon?.title || plan.entityName,
+    entityType: plan.entityType, entityName,
     scores, sponsorSignals, sourceStatus, contradictions: [], redFlags: [], alternatives: [],
     verdictLabel: comparable ? (hypeCount > 0 && scores.hypeGap >= 20 ? "OVERHYPED" :
       scores.realityScore >= 65 && scores.hypeGap <= 0 ? "LEGIT HYPE" : "MIXED REALITY") : "INSUFFICIENT DATA",
@@ -86,7 +100,7 @@ export async function synthesize(plan: RouterPlan, evidence: AuditEvidence, fail
     "redFlags: [{phrase,reviewId}]. Give a short exact problem phrase repeated in multiple reviews from one source.",
     "alternatives: [{name,reviewId,recommendation}]. Copy the exact sentence explicitly recommending that named alternative.",
     "Use empty arrays where unsupported. Never supply URLs, timestamps, counts, or identifiers other than the supplied excerpt IDs.",
-  ].join(" "), { entity: plan.entityName, scores, excerpts: selected }, signal);
+  ].join(" "), { entity: plan.entityName, scores, excerpts: selected }, signal, 12_000);
   if (!draft) return report;
 
   const all = new Map(excerpts.map(item => [item.id, item]));

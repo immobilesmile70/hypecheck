@@ -46,16 +46,29 @@ async function responseError(response: Response, fallback: string) {
   return new Error(typeof data?.error === "string" ? data.error : fallback);
 }
 
+function readAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => typeof reader.result === "string"
+      ? resolve(reader.result)
+      : reject(new Error("Could not read screenshot data."));
+    reader.onerror = () => reject(new Error("Could not read screenshot data."));
+    reader.readAsDataURL(file);
+  });
+}
+
 async function uploadScreenshot(file: File, signal: AbortSignal): Promise<string> {
   const form = new FormData();
   form.append("file", file);
-  const upload = await fetch("/api/upload", { method: "POST", body: form, signal });
-  if (!upload.ok) throw await responseError(upload, "Screenshot upload failed. Please try again.");
-  const { imageUrl } = await upload.json();
-  if (typeof imageUrl !== "string" || !/^https?:\/\//i.test(imageUrl)) {
-    throw new Error("The upload did not return an image link. Try attaching the screenshot again.");
+  const upload = await fetch("/api/upload", { method: "POST", body: form, signal }).catch(() => null);
+  if (upload?.ok) {
+    const { imageUrl } = await upload.json();
+    if (typeof imageUrl === "string" && /^https?:\/\//i.test(imageUrl)) return imageUrl;
   }
-  return imageUrl;
+  if (!upload || upload.status === 503 || upload.status === 502) {
+    return readAsDataUrl(file);
+  }
+  throw await responseError(upload, "Screenshot upload failed. Please try again.");
 }
 
 export function useAuditStream() {

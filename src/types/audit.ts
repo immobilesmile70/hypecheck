@@ -10,10 +10,15 @@ export type EntityType = z.infer<typeof EntityTypeSchema>;
 export type InputMode = z.infer<typeof InputModeSchema>;
 export type SourceKey = z.infer<typeof SourceKeySchema>;
 
+const imageInputUrl = z.union([
+  z.url(),
+  z.string().regex(/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/).max(7_500_000),
+]);
+
 export const AuditRequestSchema = z.object({
   inputType: InputModeSchema,
   query: z.string().optional(),
-  imageUrl: z.url().optional(),
+  imageUrl: imageInputUrl.optional(),
   presetId: z.string().min(1).optional(),
   forceLive: z.boolean().optional(),
 });

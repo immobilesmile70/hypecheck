@@ -103,11 +103,24 @@ export function metricsFor(evidence: AuditEvidence, excerpts: Excerpt[], sourceS
     evidence.amazon?.averageRating].find(value => value !== undefined && value >= 1 && value <= 5);
   const rating = aggregate !== undefined ? aggregate :
     ratings.length ? ratings.reduce((sum, value) => sum + value, 0) / ratings.length : undefined;
-  const realityScore = rating === undefined ? 50 : Math.round(25 * (rating - 1));
   const hype = excerpts.filter(item => item.side === "hype");
-  const promotional = hype.filter(item => /\b(best|perfect|amazing|must[- ](?:have|visit)|flawless|incredible|love|excellent|game[- ]changer)\b/i.test(item.text));
-  const hypeScore = hype.length ? 45 + Math.round(45 * promotional.length / hype.length) + (phrases.size ? 10 : 0) : 40;
-  const realityCount = excerpts.length - hype.length;
+  const realityItems = excerpts.filter(item => item.side === "reality");
+  const negativeText = /\b(?:fake|waste|worst|bad|scam|sticky|broken|overpriced|disappointed|useless|not worth|hair ?fall|side effect|poor|issue|problem|slow|cold|rude)\b/i;
+  const positiveText = /\b(?:effective|genuine|worth|love|great|best|good|excellent|works|recommend|tasty|clean|amazing|helpful|solid)\b/i;
+  const negHits = realityItems.filter(item => negativeText.test(item.text)).length;
+  const posHits = realityItems.filter(item => positiveText.test(item.text)).length;
+  const sentimentFallback = realityItems.length
+    ? Math.max(15, Math.min(90, Math.round(52 + 28 * (posHits - negHits) / realityItems.length)))
+    : 50;
+  const ratingScore = rating === undefined ? sentimentFallback : Math.round(25 * (rating - 1));
+  const realityScore = rating !== undefined && negHits > posHits && ratings.length === 0
+    ? Math.max(15, ratingScore - Math.round(20 * negHits / Math.max(1, realityItems.length)))
+    : ratingScore;
+  const promotional = hype.filter(item => /\b(best|perfect|amazing|must[- ](?:have|visit)|flawless|incredible|love|excellent|game[- ]changer|shocking|viral|miracle|guaranteed|100%|regrowth|unboxing)\b/i.test(item.text));
+  const hypeScore = hype.length
+    ? Math.min(100, 42 + Math.round(45 * promotional.length / hype.length) + (phrases.size ? 13 : 0))
+    : 40;
+  const realityCount = realityItems.length;
   const comparable = (hype.length > 0 && (realityCount > 0 || rating !== undefined))
     || realityCount >= 2 || (realityCount > 0 && rating !== undefined);
   const successful = Object.values(sourceStatus).filter(s => s.status === "ok" && s.count > 0).length;

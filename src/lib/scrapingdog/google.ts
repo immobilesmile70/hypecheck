@@ -3,19 +3,36 @@ import { withCache } from "../cache";
 import { scrapingdogGet } from "./client";
 import { row, rows, text, webUrl } from "./fields";
 
-async function redditSearch(query: string, country: string): Promise<NormalizedRedditData> {
-  const redditQuery = /\bsite:(?:www\.)?reddit\.com\b/i.test(query) ? query : "site:reddit.com " + query;
-  const result = await scrapingdogGet<Record<string, unknown>>("/google", { query: redditQuery, country, advance_search: true });
+function extractRedditThreads(result: Record<string, unknown>, seen: Set<string>) {
   const results = [result.organic_results, result.discussion_and_forums, result.discussions_and_forums].flatMap(rows);
-  const seen = new Set<string>();
-  return { threads: results.flatMap(item => {
+  return results.flatMap(item => {
     const url = webUrl(item.link);
     const title = text(item.title);
     const snippet = text(item.snippet) ?? text(item.description);
-    if (!url || !title || !snippet || seen.has(url) || !/(^|\.)reddit\.com$/i.test(new URL(url).hostname)) return [];
+    if (!url || !title || !snippet || seen.has(url)) return [];
+    const host = new URL(url).hostname;
+    const isRedditHost = /(^|\.)reddit\.com$/i.test(host);
+    const isGoogleWrappedReddit = /(^|\.)google\.com$/i.test(host)
+      && (/^reddit$/i.test(text(item.source) ?? "") || /reddit\.com/i.test(text(item.displayed_link) ?? ""));
+    if (!isRedditHost && !isGoogleWrappedReddit) return [];
     seen.add(url);
     return [{ title, url, snippet }];
-  }) };
+  });
+}
+
+async function redditSearch(query: string, country: string): Promise<NormalizedRedditData> {
+  const redditQuery = /\bsite:(?:www\.)?reddit\.com\b/i.test(query) ? query : "site:reddit.com " + query;
+  const result = await scrapingdogGet<Record<string, unknown>>("/google", { query: redditQuery, country, advance_search: true }, 25_000);
+  const seen = new Set<string>();
+  const threads = extractRedditThreads(result, seen);
+  if (threads.length) return { threads };
+
+  // Scrapingdog /google frequently ignores `site:reddit.com`; retry with a plain `reddit` keyword query when empty.
+  const plain = query.replace(/\bsite:(?:www\.)?reddit\.com\b/gi, "").replace(/\s+/g, " ").trim();
+  if (!plain) return { threads: [] };
+  const keywordQuery = /\breddit\b/i.test(plain) ? plain : plain + " reddit review";
+  const fallback = await scrapingdogGet<Record<string, unknown>>("/google", { query: keywordQuery, country, advance_search: true }, 25_000);
+  return { threads: extractRedditThreads(fallback, seen) };
 }
 
 function normalizeOverview(value: unknown): NormalizedAiOverviewData | null {
@@ -36,7 +53,7 @@ async function overviewSearch(query: string, country: string) {
   // Cache the resolved overview for reuse. The intermediate SERP contains a two-minute token.
   const params = { query, country, advance_search: true };
   const result = await withCache("google:resolved-overview", params, 3600, async () => {
-    const search = await scrapingdogGet<Record<string, unknown>>("/google", params, 20_000, 30);
+    const search = await scrapingdogGet<Record<string, unknown>>("/google", params, 25_000, 30);
     const overview = row(search.ai_overview);
     const inline = normalizeOverview(overview);
     if (inline) return inline;

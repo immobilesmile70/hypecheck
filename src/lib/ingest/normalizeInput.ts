@@ -1,4 +1,5 @@
 import { getPresetById } from "@presets";
+import { identifyImage } from "@/lib/ai/vision";
 import { fetchGoogleLens, fetchXData, fetchYouTubeData } from "@/lib/scrapingdog";
 import type { AuditEvidence, AuditReport, AuditRequest, EntityType, NormalizedYouTubeData } from "@/types/audit";
 import { within } from "./deadline";
@@ -101,10 +102,35 @@ function listingHints(url: URL): Partial<InputHints> | undefined {
   }
 }
 
+function tokenMatch(candidate: string, reference: string) {
+  const wordsOf = (value: string) => new Set((value.toLowerCase().match(/[a-z0-9]{3,}/g) ?? [])
+    .filter(w => !/^(?:with|for|the|and|pack|combo|online|india|buy|best|new)$/.test(w)));
+  const a = wordsOf(candidate);
+  const b = wordsOf(reference);
+  for (const word of a) if (b.has(word)) return true;
+  return a.size === 0 || b.size === 0;
+}
+
 async function screenshot(imageUrl: string, query: string, signal: AbortSignal): Promise<IngestResult> {
-  let lensFailure: string;
-  try {
-    const lens = await within(fetchGoogleLens(imageUrl), 25_000, signal);
+  if (/^data:image\//i.test(imageUrl)) {
+    const vision = await identifyImage(imageUrl, signal);
+    if (vision?.entityName) {
+      return ready({ query: vision.entityName, entityType: vision.entityType, imageUrl,
+        context: [vision.brand, vision.entityName, query].filter(Boolean).join("\n").slice(0, 3000), evidence: {} });
+    }
+    return query ? ready({ query, imageUrl, evidence: {} })
+      : enterName("Could not identify the uploaded image directly. Enter the product or place name.");
+  }
+
+  let lensFailure: string | undefined;
+  const [lensResult, visionResult] = await Promise.allSettled([
+    within(fetchGoogleLens(imageUrl), 25_000, signal),
+    identifyImage(imageUrl, signal),
+  ]);
+  const vision = visionResult.status === "fulfilled" ? visionResult.value : undefined;
+
+  if (lensResult.status === "fulfilled") {
+    const lens = lensResult.value;
     const labels: string[] = [];
     let listing: Partial<InputHints> | undefined;
     for (const match of lens.matches) {
@@ -112,20 +138,30 @@ async function screenshot(imageUrl: string, query: string, signal: AbortSignal):
       try {
         if (match.url) { url = new URL(match.url); checkPageUrl(url); }
       } catch { url = undefined; }
-      if (url) listing ??= listingHints(url);
-      const label = match.title.trim() || (url && pageLabel(url)) || match.source;
+      const candidate = url ? listingHints(url) : undefined;
+      const label = match.title.trim() || candidate?.query || (url && pageLabel(url)) || match.source;
       if (label && !labels.includes(label)) labels.push(label);
+      if (candidate?.query && !listing) {
+        const anchor = vision?.entityName || labels[0];
+        if (!anchor || tokenMatch(candidate.query, anchor)) listing = candidate;
+      }
     }
-    const name = listing?.query || labels[0];
-    if (name) return ready({ ...listing, query: name, imageUrl, evidence: { lens },
-      context: [...labels.slice(0, 5), query].filter(Boolean).join("\n").slice(0, 3000) });
+    const name = vision?.entityName || listing?.query || labels[0];
+    if (name) return ready({ ...listing, entityType: vision?.entityType ?? listing?.entityType,
+      query: name, imageUrl, evidence: { lens },
+      context: [vision?.entityName, ...labels.slice(0, 5), query].filter(Boolean).join("\n").slice(0, 3000) });
     lensFailure = "Google Lens returned no identifiable matches.";
-  } catch (error) {
+  } else {
     signal.throwIfAborted();
-    lensFailure = "Google Lens: " + (error instanceof Error ? error.message.slice(0, 220) : "Lookup failed.");
+    lensFailure = "Google Lens: " + (lensResult.reason instanceof Error ? lensResult.reason.message.slice(0, 220) : "Lookup failed.");
+  }
+
+  if (vision?.entityName) {
+    return ready({ query: vision.entityName, entityType: vision.entityType, imageUrl, lensFailure,
+      context: [vision.brand, vision.entityName, query].filter(Boolean).join("\n").slice(0, 3000), evidence: {} });
   }
   return query ? ready({ query, imageUrl, evidence: {}, lensFailure })
-    : enterName(lensFailure + " Enter the product or place name.");
+    : enterName((lensFailure ?? "Could not identify the screenshot.") + " Enter the product or place name.");
 }
 
 async function youtubeInput(videoId: string, signal: AbortSignal): Promise<IngestResult> {
@@ -186,7 +222,7 @@ async function resolveLink(initial: URL, signal: AbortSignal): Promise<IngestRes
     if (videoId && /^[\w-]{11}$/.test(videoId)) return youtubeInput(videoId, signal);
   }
   if (host === "instagram.com") {
-    const path = url.pathname.match(/^\/(reels?|p|tv)\/([\w-]+)\/?$/);
+    const path = url.pathname.match(/^\/(?:[\w.]+\/)?(reels?|p|tv)\/([\w-]+)\/?$/);
     if (path) {
       const caption = await instagramHead("/" + path[1] + "/" + path[2] + "/", signal).catch(() => "");
       if (caption) return ready({ query: caption.slice(0, 200), context: caption, evidence: {} });
@@ -208,10 +244,18 @@ async function resolveLink(initial: URL, signal: AbortSignal): Promise<IngestRes
   }
   const canonical = listingHints(url);
   const fields = metadata(html);
-  const product = isAmazon || ["myntra.com", "flipkart.com"].includes(host);
+  const finalHost = hostOf(url);
+  const genericRetail = /^(?:amazon\.|flipkart\.com|dl\.flipkart\.com|myntra\.com|nykaa\.com|meesho\.com|ajio\.com|jiomart\.com|bigbasket\.com|blinkit\.com|zepto\.com)/;
+  const ignoredHost = /\.(?:example|test|invalid|local)(?:\.|$)/i.test(finalHost) || /^(?:brand|shop|store|instagram|facebook|youtube|google|twitter)\./i.test(finalHost);
+  const domainBrand = fields.length && !genericRetail.test(finalHost) && !ignoredHost ? finalHost.split(".")[0] : "";
+  const rawTitle = canonical?.query || fields[0]?.slice(0, 200) || asin || pageLabel(url);
+  const brandPrefix = domainBrand && domainBrand.length >= 3 && !rawTitle.toLowerCase().includes(domainBrand)
+    ? domainBrand[0].toUpperCase() + domainBrand.slice(1) + " " : "";
+  const resolvedQuery = (brandPrefix + rawTitle).slice(0, 200);
+  const product = isAmazon || ["myntra.com", "flipkart.com"].includes(finalHost);
   return ready({ asin, entityType: product ? "PRODUCT" : undefined, ...canonical,
-    query: canonical?.query || fields[0]?.slice(0, 200) || asin || pageLabel(url),
-    context: fields.join("\n").slice(0, 3000), evidence: {} });
+    query: resolvedQuery,
+    context: [brandPrefix ? brandPrefix.trim() : "", ...fields].filter(Boolean).join("\n").slice(0, 3000), evidence: {} });
 }
 
 export async function normalizeInput(request: AuditRequest, signal = new AbortController().signal): Promise<IngestResult> {

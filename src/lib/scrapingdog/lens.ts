@@ -7,7 +7,7 @@ export async function fetchGoogleLens(publicImageUrl: string): Promise<Normalize
   if (!image) throw new Error("Expected a public HTTP(S) image URL.");
   const result = await scrapingdogGet<Record<string, unknown>>("/google_lens", {
     url: "https://lens.google.com/uploadbyurl?url=" + encodeURIComponent(image), product: true, visual_matches: true,
-    exact_matches: true, country: "in", language: "en",
+    country: "in", language: "en",
   }, 25_000);
   const data = { ...result, ...row(result.result) };
   const error = text(data.error) ?? text(row(data.error).message);

@@ -208,8 +208,9 @@ describe("offline connectors", () => {
       expect(new URL(url.searchParams.get("url")!).searchParams.get("url")).toBe(image);
       expect(url.pathname).toBe("/google_lens");
       expect(Object.fromEntries(url.searchParams)).toMatchObject({
-        product: "true", visual_matches: "true", exact_matches: "true", country: "in", language: "en",
+        product: "true", visual_matches: "true", country: "in", language: "en",
       });
+      expect(url.searchParams.has("exact_matches")).toBe(false);
       return { result: {
         lens_results: [{ title: "Earbuds", price: { value: "₹999" }, link: "https://example.org/item" }],
         exact_matches: [{ snippet: "Wireless audio", url: "https://example.org/audio" }],
@@ -277,6 +278,65 @@ describe("offline connectors", () => {
     expect(result.reddit.threads[0].snippet).toBe("Forty minutes.");
     expect(result.aiOverview).toBeNull();
   });
+  it("skips Flipkart iid=en_ promoted ads, matches query tokens, and retains search rating fallback", async () => {
+    const target = "https://www.flipkart.com/muscleblaze-creatine/p/itm1?pid=MB1";
+    upstream(url => {
+      if (url.pathname === "/flipkart/search") return { search_results: [
+        { title: "Other Brand Creatine", url: "https://www.flipkart.com/other/p/itm0?iid=en_ad", rating: null },
+        { title: "MuscleBlaze Creatine", url: target, rating: "4.3", ratings_count: "2,49,155" },
+      ] };
+      expect(url.searchParams.get("url")).toBe(target);
+      return { product_results: { title: "MuscleBlaze Creatine", ratings_reviews: { ratings_count: "0" }, customer_reviews: [] } };
+    });
+    expect(await fetchFlipkartData({ query: "MuscleBlaze Creatine" })).toMatchObject({
+      url: target, title: "MuscleBlaze Creatine", averageRating: 4.3, totalRatings: 249155,
+    });
+  });
+
+  it("extracts Myntra nested ratings, topReviews, discounted price, and album images", async () => {
+    const target = "https://www.myntra.com/supplements/mb/mb-creatine/3318/buy";
+    upstream(url => {
+      if (url.pathname === "/myntra/search") return { search_results: [{ productName: "MB Creatine", landingPageUrl: "supplements/mb/mb-creatine/3318/buy" }] };
+      return { product_results: {
+        name: "MB Creatine", price: { mrp: 1349, discounted: 999 },
+        media: { albums: [{ images: [{ secureSrc: "https://assets.myntassets.com/creatine.jpg" }] }] },
+        ratings: { averageRating: 4.5333, totalCount: 330, reviewInfo: { topReviews: [
+          { userName: "Pat", reviewText: "Dissolves easily", userRating: 5 },
+        ] } },
+      } };
+    });
+    expect(await fetchMyntraData({ query: "MB Creatine" })).toMatchObject({
+      url: target, price: "999", imageUrl: "https://assets.myntassets.com/creatine.jpg",
+      averageRating: 4.53, totalRatings: 330, reviews: [{ text: "Dissolves easily", author: "Pat", rating: 5 }],
+    });
+  });
+
+  it("falls back to Google SERP snippet when /x/post returns null tweet text", async () => {
+    upstream(url => {
+      if (url.pathname === "/google") return { organic_results: [
+        { title: "User on X", link: "https://x.com/jo/status/999", snippet: "Real scoop feedback" },
+      ] };
+      return { tweet_id: "999", tweet: null, full_tweet: null };
+    });
+    expect(await fetchXData({ query: "Creatine" })).toEqual({ posts: [
+      { tweetId: "999", text: "User on X — Real scoop feedback", url: "https://x.com/jo/status/999", handle: "jo", matchedPhrases: [] },
+    ] });
+  });
+
+  it("falls back to a keyword reddit query when site:reddit.com returns no Reddit links", async () => {
+    const mock = upstream(url => {
+      const q = url.searchParams.get("query") ?? "";
+      if (q.startsWith("site:reddit.com")) return { organic_results: [{ title: "Flipkart", link: "https://www.flipkart.com/p/1", snippet: "Shop" }] };
+      if (q.includes("reddit review")) return { organic_results: [
+        { title: "Honest thread", link: "https://www.reddit.com/r/fitness/comments/1", snippet: "Works well." },
+      ] };
+      return {};
+    });
+    const result = await fetchGoogleRedditAndOverview({ primaryQuery: "creatine", redditQuery: "site:reddit.com creatine" });
+    expect(result.reddit.threads).toEqual([{ title: "Honest thread", url: "https://www.reddit.com/r/fitness/comments/1", snippet: "Works well." }]);
+    expect(mock).toHaveBeenCalledTimes(3);
+  });
+
   it("validates each registered demo with live scraping disabled", () => {
     vi.stubEnv("ENABLE_LIVE_SCRAPING", "false");
     const ids = listPresets().map(preset => preset.id);

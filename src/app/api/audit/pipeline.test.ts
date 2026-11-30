@@ -93,6 +93,22 @@ describe("live ingest and streaming", () => {
     });
   });
 
+  it("prepends the domain brand for D2C product pages when the title omits it", async () => {
+    const url = new URL("https://mamaearth.in/products/onion-hair-oil");
+    vi.mocked(readPublicPage).mockResolvedValue({ url, html: "<title>Onion Hair Oil</title>" });
+    expect(await normalizeInput({ inputType: "url", query: url.href })).toMatchObject({
+      kind: "ready", hints: { query: "Mamaearth Onion Hair Oil" },
+    });
+  });
+
+  it("identifies a direct base64 image via OpenRouter Vision without calling Google Lens", async () => {
+    useModel({ entityName: "MuscleBlaze Creatine", entityType: "PRODUCT", brand: "MuscleBlaze" });
+    const dataUrl = "data:image/jpeg;base64," + Buffer.from("fake").toString("base64");
+    const result = await normalizeInput({ inputType: "screenshot", imageUrl: dataUrl });
+    expect(result).toMatchObject({ kind: "ready", hints: { query: "MuscleBlaze Creatine", entityType: "PRODUCT", imageUrl: dataUrl } });
+    expect(connectors.fetchGoogleLens).not.toHaveBeenCalled();
+  });
+
   it("uses the direct X post text and retains the post as evidence", async () => {
     const post = { tweetId: "12345", text: "Trail Shirt held up well", url: "https://x.com/pat/status/12345", matchedPhrases: [] };
     vi.mocked(connectors.fetchXData).mockResolvedValue({ posts: [post] });

@@ -11,12 +11,16 @@ function httpUrl(value?: string) {
   return !!value && URL.canParse(value) && /^https?:\/\//i.test(value);
 }
 
+function validImageUrl(value?: string) {
+  return httpUrl(value) || (!!value && /^data:image\/(?:png|jpeg|webp);base64,/i.test(value));
+}
+
 export async function POST(request: Request) {
   const parsed = AuditRequestSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Expected an audit request with a valid inputType." }, { status: 400 });
   const input = parsed.data;
   const query = input.query?.trim();
-  if (!input.presetId && (input.imageUrl ? !httpUrl(input.imageUrl) : (
+  if (!input.presetId && (input.imageUrl ? !validImageUrl(input.imageUrl) : (
     !query || query.length > 4000 || input.inputType === "screenshot" || (input.inputType === "url" && !httpUrl(query))
   ))) return Response.json({ error: "Provide a name, an HTTP(S) link, or a screenshot imageUrl." }, { status: 400 });
 
@@ -52,12 +56,13 @@ export async function POST(request: Request) {
           return;
         }
         emit({ type: "stage", stage: "ingest", status: "running", detail: "Identifying the audit subject." });
-        if (input.imageUrl) emit({ type: "stage", stage: "google_lens", source: "google_lens", status: "running",
+        const hasPublicImage = httpUrl(input.imageUrl);
+        if (hasPublicImage) emit({ type: "stage", stage: "google_lens", source: "google_lens", status: "running",
           detail: "Looking for visual matches." });
         const normalized = await normalizeInput(input, signal);
         signal.throwIfAborted();
         if (normalized.kind === "fallback") {
-          if (input.imageUrl) emit({ type: "stage", stage: "google_lens", source: "google_lens", status: "error",
+          if (hasPublicImage) emit({ type: "stage", stage: "google_lens", source: "google_lens", status: "error",
             detail: normalized.reason });
           emit({ type: "stage", stage: "ingest", status: "skipped", detail: "More input is needed." });
           emit({ type: "fallback_required", reason: normalized.reason, suggestedAction: normalized.suggestedAction });
@@ -66,21 +71,23 @@ export async function POST(request: Request) {
         if (normalized.kind !== "ready") throw new Error("Input unavailable.");
         const { hints } = normalized;
         emit({ type: "stage", stage: "ingest", status: "done", detail: "Identified the input." });
-        if (hints.lensFailure) emit({ type: "stage", stage: "google_lens", source: "google_lens", status: "error",
+        if (hints.lensFailure && hasPublicImage) emit({ type: "stage", stage: "google_lens", source: "google_lens", status: "error",
           detail: hints.lensFailure });
         else if (hints.evidence.lens) emit({ type: "stage", stage: "google_lens", source: "google_lens", status: "done",
           detail: "Found " + hints.evidence.lens.matches.length + " visual matches." });
+        else if (input.imageUrl && !hasPublicImage) emit({ type: "stage", stage: "google_lens", source: "google_lens", status: "skipped",
+          detail: "Identified directly from uploaded image." });
         emit({ type: "stage", stage: "router", status: "running", detail: "Choosing sources." });
         const plan = await routeAudit(hints, signal);
         signal.throwIfAborted();
         emit({ type: "router", plan });
         emit({ type: "stage", stage: "router", status: "done", detail: "Selected sources for " + plan.entityName + "." });
         const { evidence, failures } = await collect(plan, hints.evidence, sourceDeadline, signal, emit);
-        if (hints.lensFailure) failures.google_lens = hints.lensFailure;
+        if (hints.lensFailure && hasPublicImage) failures.google_lens = hints.lensFailure;
         signal.throwIfAborted();
         emit({ type: "stage", stage: "synthesize", status: "running", detail: "Comparing claims and customer evidence." });
         const report = await synthesize(plan, evidence, failures, signal);
-        if (!report.imageUrl && hints.imageUrl) report.imageUrl = hints.imageUrl;
+        if (!report.imageUrl && httpUrl(hints.imageUrl)) report.imageUrl = hints.imageUrl;
         emit({ type: "stage", stage: "synthesize", status: "done", detail: "Finished the evidence comparison." });
         emit({ type: "result", report });
       } catch {

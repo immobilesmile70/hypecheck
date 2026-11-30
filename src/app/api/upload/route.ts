@@ -26,7 +26,8 @@ export async function POST(request: Request) {
     || (format.ext === "webp" && String.fromCharCode(...header.slice(8)) !== "WEBP")) {
     return Response.json({ error: "The image must be a PNG, JPEG or WebP file." }, { status: 415 });
   }
-  if (!process.env.BLOB_READ_WRITE_TOKEN) {
+  const token = process.env.BLOB_READ_WRITE_TOKEN;
+  if (!token || token === "[SENSITIVE]") {
     return Response.json({ error: "Connect a public Vercel Blob store and set BLOB_READ_WRITE_TOKEN in this environment." }, { status: 503 });
   }
   try {
