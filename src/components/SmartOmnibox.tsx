@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { ArrowRight, Camera, FlaskConical, Headphones, MapPin, Paperclip, Search, X } from "lucide-react";
+import { ArrowRight, Camera, Headphones, MapPin, Paperclip, Search, Wheat, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { AuditClient } from "@/hooks/useAuditStream";
 import { demos, describeInput } from "./auditDisplay";
@@ -14,7 +14,7 @@ interface Props {
   onDemo: (id: string, title: string) => void;
 }
 
-const icons = [FlaskConical, Headphones, MapPin];
+const icons = [Wheat, Headphones, MapPin];
 
 export function SmartOmnibox({ audit, query, onQuery, onDemo, onSubmitAudit }: Props) {
   const picker = useRef<HTMLInputElement>(null);

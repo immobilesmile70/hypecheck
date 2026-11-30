@@ -23,9 +23,9 @@ Start locally (`npm run dev`) or open your Vercel URL before enabling live scrap
 - [ ] `GET /api/health` returns `200 OK` with `{ "ok": true, "mode": "demo" }` (or `"live"` when enabled).
 - [ ] **Landing Page & Featured Card:**
   - [ ] Home page loads with zero Scrapingdog network requests on mount.
-  - [ ] Clicking **Featured demo** (`Oats`) opens the `fine-oats` report.
+  - [ ] Sliding the divider left reveals three illustrative oats reviews. **Open featured investigation** opens the `fine-oats` report.
 - [ ] **All 3 Demo Chips (Zero-Credit Safety Net):**
-  - [ ] **Oats** (`fine-oats`) -> `PRODUCT`, `MIXED REALITY`, Hype Gap `+29 pts`, Sponsor signal `"use my code"`, clickable YouTube timestamp button.
+  - [ ] **Oats** (`fine-oats`) -> `PRODUCT`, `MIXED REALITY`, Hype Gap `+29 pts`, Sponsor signal `"use my code"`, linked oats recipe chapter in the evidence drawer.
   - [ ] **Budget earbuds** (`viral-budget-earbuds`) -> `PRODUCT`, `OVERHYPED`, Hype Gap `+46 pts`, Sponsor signal `"discount code"`.
   - [ ] **Aesthetic café** (`viral-aesthetic-cafe`) -> `PLACE`, `OVERHYPED`, Hype Gap `+42 pts`, Sponsor signal `"partnered with"`.
 - [ ] **YouTube Timestamp Modal:**

@@ -26,7 +26,7 @@ Read `AGENTS.md` and `src/types/audit.ts` first. Strictly stay inside your owned
 Build a single, zero-friction entry bar that handles every input seamlessly:
 - **Auto-detect badge:** As the user types or pastes, visually detect and badge the input type (`Amazon Link`, `Google Maps Link`, `YouTube Short`, `Instagram Reel`, `Product / Place Text`, or `Screenshot Attached`).
 - **Screenshot input:** Support **click-to-upload**, **drag-and-drop**, AND **Ctrl+V / Cmd+V clipboard paste** directly into the Omnibox! Show an instant thumbnail preview, upload via `POST /api/upload` to obtain `imageUrl`, then launch `/api/audit`.
-- **Instant Demo Chips:** Directly below the Omnibox, render 3 crisp one-click chips mapped to Member 1's pre-cached presets (`viral-skincare-serum`, `viral-budget-earbuds`, `viral-aesthetic-cafe`) tagged as `Product` or `Place` so live demos work even on shaky venue Wi-Fi.
+- **Instant Demo Chips:** Directly below the Omnibox, render 3 crisp one-click chips mapped to Member 1's pre-cached presets (`fine-oats`, `viral-budget-earbuds`, `viral-aesthetic-cafe`) tagged as `Product` or `Place` so live demos work even on shaky venue Wi-Fi.
 - **Graceful Instagram Fallback Banner:** If the stream emits `fallback_required` (e.g., Meta blocked an Insta Reel link), smoothly slide open an inline dropzone prompting *"Instagram blocked direct access — drop or paste a screenshot of the reel here"* without losing context.
 
 ### 3. View 2 — Live Pipeline Stepper (`src/components/PipelineStepper.tsx`)

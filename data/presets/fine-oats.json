@@ -1,0 +1,175 @@
+{
+  "id": "fine-oats",
+  "entityName": "Oats",
+  "entityType": "PRODUCT",
+  "cached": true,
+  "generatedAt": "2026-11-30T00:00:00Z",
+  "verdictLabel": "MIXED REALITY",
+  "verdictSummary": "The fine cut cooks quickly. In this illustrative sample, two buyers found that the flakes broke down too easily, and a third needed a longer soak.",
+  "scores": {
+    "hypeScore": 83,
+    "realityScore": 54,
+    "hypeGap": 29,
+    "confidence": 46
+  },
+  "sponsorSignals": {
+    "detected": true,
+    "matchedPhrases": [
+      "use my code"
+    ],
+    "flaggedCreators": [
+      "Demo Breakfast Club"
+    ]
+  },
+  "contradictions": [
+    {
+      "id": "flake-texture",
+      "aspect": "Flake texture",
+      "severity": "high",
+      "hypeClaim": {
+        "quote": "Creamy oats with a little bite in every spoonful. Use my code for ten per cent off.",
+        "source": "social",
+        "author": "Demo Breakfast Club",
+        "sponsoredSignal": true
+      },
+      "realityCheck": {
+        "summary": "Two sample buyers describe powdery flakes or porridge that lost its texture.",
+        "statLabel": "2 of 3 sample reviews",
+        "quotes": [
+          {
+            "text": "The flakes turned to paste before the timer rang.",
+            "rating": 2,
+            "source": "amazon",
+            "verified": true,
+            "author": "Demo buyer 1"
+          },
+          {
+            "text": "Half my pouch was oat dust.",
+            "rating": 1,
+            "source": "flipkart",
+            "verified": true,
+            "author": "Demo buyer 2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "prep-time",
+      "aspect": "Prep time",
+      "severity": "medium",
+      "hypeClaim": {
+        "quote": "Just add hot milk. Breakfast in one minute.",
+        "source": "social",
+        "author": "Demo Breakfast Club"
+      },
+      "realityCheck": {
+        "summary": "One sample buyer needed more time for an even soak.",
+        "statLabel": "1 of 3 sample reviews",
+        "quotes": [
+          {
+            "text": "The middle was still dry after a minute.",
+            "rating": 2,
+            "source": "amazon",
+            "verified": true,
+            "author": "Demo buyer 3"
+          }
+        ]
+      }
+    }
+  ],
+  "redFlags": [
+    {
+      "label": "Powder at the bottom of the pouch",
+      "frequency": "1 of 3 sample reviews",
+      "source": "flipkart"
+    },
+    {
+      "label": "Uneven texture after soaking",
+      "frequency": "1 of 3 sample reviews",
+      "source": "amazon"
+    }
+  ],
+  "alternatives": [
+    {
+      "name": "Thick-cut rolled oats",
+      "reason": "A sample Reddit contributor preferred thicker flakes for overnight oats."
+    }
+  ],
+  "sourceStatus": {
+    "google_lens": {
+      "status": "skipped",
+      "count": 0
+    },
+    "amazon": {
+      "status": "cached",
+      "count": 2,
+      "note": "Illustrative demo evidence."
+    },
+    "google_maps": {
+      "status": "skipped",
+      "count": 0
+    },
+    "youtube": {
+      "status": "cached",
+      "count": 1,
+      "note": "Recipe reference. The chapter explains oat varieties."
+    },
+    "google_reddit": {
+      "status": "cached",
+      "count": 1,
+      "note": "Illustrative demo evidence."
+    },
+    "google_ai_overview": {
+      "status": "skipped",
+      "count": 0
+    },
+    "flipkart": {
+      "status": "cached",
+      "count": 1,
+      "note": "Illustrative demo evidence."
+    }
+  },
+  "rawEvidence": {
+    "amazon": [
+      {
+        "text": "The flakes turned to paste before the timer rang.",
+        "rating": 2,
+        "source": "amazon",
+        "verified": true,
+        "author": "Demo buyer 1"
+      },
+      {
+        "text": "The middle was still dry after a minute.",
+        "rating": 2,
+        "source": "amazon",
+        "verified": true,
+        "author": "Demo buyer 3"
+      }
+    ],
+    "flipkart": [
+      {
+        "text": "Half my pouch was oat dust.",
+        "rating": 1,
+        "source": "flipkart",
+        "verified": true,
+        "author": "Demo buyer 2"
+      }
+    ],
+    "reddit": [
+      {
+        "title": "Demo overnight oats discussion",
+        "snippet": "Thicker rolled oats kept their shape after a night in milk."
+      }
+    ],
+    "youtube": [
+      {
+        "title": "Easy oatmeal recipe",
+        "author": "Downshiftology",
+        "videoId": "VZOHHCosuzY",
+        "timestampSec": 21,
+        "quote": "Types of oatmeal (steel cut oats, rolled oats, and quick cooking oats)",
+        "url": "https://www.youtube.com/watch?v=VZOHHCosuzY&t=21s"
+      }
+    ]
+  }
+}

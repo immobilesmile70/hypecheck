@@ -12,6 +12,16 @@ export const demos = [
   { id: "viral-aesthetic-cafe", title: "Aesthetic café", kind: "Place" },
 ] as const;
 
+export interface FeaturedPreview {
+  title: string;
+  hype: number;
+  reality: number;
+  gap: number;
+  claim: string;
+  author?: string;
+  reviews: { text: string; rating?: number; source: string }[];
+}
+
 export function describeInput(value: string) {
   const text = value.trim();
   const normalized = /^[\w.-]+\.[a-z]{2,}(?:[/?#]|$)/i.test(text) ? "https://" + text : text;
