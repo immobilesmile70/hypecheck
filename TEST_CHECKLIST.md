@@ -23,7 +23,7 @@ Start locally (`npm run dev`) or open your Vercel URL before enabling live scrap
 - [ ] `GET /api/health` returns `200 OK` with `{ "ok": true, "mode": "demo" }` (or `"live"` when enabled).
 - [ ] **Landing Page & Featured Card:**
   - [ ] Home page loads with zero Scrapingdog network requests on mount.
-  - [ ] Clicking **Featured demo** (`Glass-skin serum`) opens the `viral-skincare-serum` report.
+  - [ ] Clicking **Featured demo** (`Oats`) opens the `viral-skincare-serum` report.
 - [ ] **All 3 Demo Chips (Zero-Credit Safety Net):**
   - [ ] **Skincare serum** (`viral-skincare-serum`) -> `PRODUCT`, `MIXED REALITY`, Hype Gap `+29 pts`, Sponsor signal `"use my code"`, clickable YouTube timestamp button.
   - [ ] **Budget earbuds** (`viral-budget-earbuds`) -> `PRODUCT`, `OVERHYPED`, Hype Gap `+46 pts`, Sponsor signal `"discount code"`.

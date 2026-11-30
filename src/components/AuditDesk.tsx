@@ -62,11 +62,11 @@ export function AuditDesk({ preview }: { preview: SerumPreview }) {
           {idle && <button type="button" className="featured" aria-label="Open featured skincare serum demo"
             onClick={() => runDemo(demos[0].id, demos[0].title)}>
             <span className="feature-image">
-              <Image src={serumImage} alt="A glossy serum drop on polished glass beside a streak catching fibres on a swatch" fill priority sizes="(max-width: 760px) 100vw, 40vw"/>
+              <Image src={serumImage} alt="A fine oats product in a packaging" fill priority sizes="(max-width: 760px) 100vw, 40vw"/>
               <span className="feature-label"><Focus size={14}/> Featured demo</span>
               <span className="photo-scores"><span>Hype <b>{preview.hype}</b></span><span>Reality <b>{preview.reality}</b></span></span>
             </span>
-            <span className="feature-caption"><span><small>Product investigation</small><strong>Glass-skin serum</strong></span>
+            <span className="feature-caption"><span><small>Product investigation</small><strong>Oats</strong></span>
               <span className="open-icon"><ArrowUpRight size={22}/></span></span>
           </button>}
         </div>
