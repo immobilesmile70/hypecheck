@@ -82,7 +82,7 @@ export async function POST(request: Request) {
         signal.throwIfAborted();
         emit({ type: "router", plan });
         emit({ type: "stage", stage: "router", status: "done", detail: "Selected sources for " + plan.entityName + "." });
-        const { evidence, failures } = await collect(plan, hints.evidence, sourceDeadline, signal, emit);
+        const { evidence, failures } = await collect(plan, hints.evidence, sourceDeadline, signal, emit, hints.amazonDomain);
         if (hints.lensFailure && hasPublicImage) failures.google_lens = hints.lensFailure;
         signal.throwIfAborted();
         emit({ type: "stage", stage: "synthesize", status: "running", detail: "Comparing claims and customer evidence." });

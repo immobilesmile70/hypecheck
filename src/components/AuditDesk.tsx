@@ -73,6 +73,15 @@ export function AuditDesk({ preview }: { preview: SerumPreview }) {
        : <>
         <div role="status" className="sr-only">{audit.status === "complete" ? "Audit complete. The reality audit report is ready." : audit.status}</div>
         {sampleNotice && <p className="sample-notice">{sampleNotice}</p>}
+        {!audit.report && (audit.status === "uploading" || audit.status === "streaming") && <div className="scan-card">
+          <svg width="84" height="36" viewBox="0 0 84 36" aria-hidden="true" fill="none">
+            <path d="M2 18H82" stroke="var(--rule)" strokeWidth="2"/>
+            {[8, 17, 28, 19, 9, 15, 25, 14, 6].map((height, index) => <path key={index}
+              className="scan-bar" style={{ animationDelay: (index * -0.14) + "s" }}
+              d={`M${6 + index * 9} ${18 - height / 2}v${height}`} stroke="var(--lime)" strokeWidth="3" strokeLinecap="round"/>)}
+          </svg>
+          <span>{audit.status === "uploading" ? "Uploading your screenshot…" : "Checking the evidence…"}</span>
+        </div>}
         {audit.report && <AuditReportView key={audit.report.id} report={audit.report} onAlternative={name => {
           prepare(name); void audit.start({ inputType: "text", query: name });
         }}/>}

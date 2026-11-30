@@ -9,14 +9,14 @@ Drop a product name, place name, Amazon/Maps/YouTube Shorts/Instagram Reel link,
 1. **Unified Omnibox Ingestion:** Accepts plain text, URLs (Amazon, Google Maps, YouTube/Shorts, Instagram Reels with screenshot fallback), and ad/reel screenshots (uploaded to **Vercel Blob** for **Scrapingdog Google Lens**).
 2. **2-Layer Hybrid Router:** Deterministic URL regex extraction first, followed by a fast JSON-mode LLM router that classifies `PRODUCT` vs. `PLACE` and selects the minimal Scrapingdog API chain.
 3. **Parallel Multi-API Orchestration (SSE):** Streams real-time stage updates while executing Scrapingdog endpoints in parallel via `Promise.allSettled()`:
-   - **Products:** Amazon Search/Reviews + YouTube Search/Transcripts + Google Search (Reddit) + Google AI Overview
-   - **Places:** Google Maps Search/Low-Rated Reviews + YouTube Vlogs + Google Search (Reddit) + Google AI Overview
+   - **Products:** Amazon Search/Product + Swiggy Instamart Search for applicable categories + YouTube Search/Transcripts + Google Search (Reddit) + Google AI Mode
+   - **Places:** Google Maps Search/Low-Rated Reviews + YouTube Vlogs + Google Search (Reddit) + Google AI Mode
 4. **Contradiction & Hype-Gap Synthesis:** Combines deterministic signals (sponsor-cue hits, critical review ratios, rating deltas) with structured LLM extraction to build side-by-side Contradiction Cards with clickable YouTube timestamps and Reddit-recommended alternatives.
 
 ## Tech Stack
 - **Framework:** Next.js (App Router), TypeScript, Tailwind CSS
 - **Hosting & Storage:** Vercel, Vercel Blob (public URLs for Google Lens), Upstash Redis (credit-saving response cache)
-- **Data Layer:** Scrapingdog APIs (Google Lens, Google Search, Google AI Overview, Amazon, Google Maps, YouTube)
+- **Data Layer:** Scrapingdog APIs (Google Lens, Google Search, Google AI Mode, Amazon, Swiggy Instamart, Google Maps, YouTube)
 - **AI Layer:** Fast JSON-mode LLM via OpenRouter / Groq (Zod-validated schemas)
 
 ## Local Setup

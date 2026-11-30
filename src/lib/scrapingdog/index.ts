@@ -1,9 +1,10 @@
 export { fetchAmazonData } from "./amazon";
 export { fetchFlipkartData } from "./flipkart";
 export { fetchMyntraData } from "./myntra";
+export { fetchInstamartData } from "./instamart";
 export { fetchXData } from "./x";
 export { fetchGoogleMapsData } from "./maps";
-export { fetchGoogleRedditAndOverview } from "./google";
+export { fetchGoogleAiOverview, fetchGoogleReddit, fetchGoogleRedditAndOverview } from "./google";
 export { fetchGoogleLens } from "./lens";
 export { fetchYouTubeData } from "./youtube";
 export { checkRemainingCredits } from "./client";

@@ -4,7 +4,7 @@ import { z } from "zod";
 export const EntityTypeSchema = z.enum(["PRODUCT", "PLACE"]);
 export const InputModeSchema = z.enum(["text", "url", "screenshot"]);
 export const SourceKeySchema = z.enum([
-  "google_lens", "amazon", "flipkart", "myntra", "x", "google_maps", "youtube", "google_reddit", "google_ai_overview",
+  "google_lens", "amazon", "flipkart", "myntra", "swiggy_instamart", "x", "google_maps", "youtube", "google_reddit", "google_ai_overview",
 ]);
 export type EntityType = z.infer<typeof EntityTypeSchema>;
 export type InputMode = z.infer<typeof InputModeSchema>;
@@ -42,7 +42,7 @@ export type RouterPlan = z.infer<typeof RouterPlanSchema>;
 
 const realityQuoteSchema = z.object({
   text: z.string(),
-  source: z.enum(["amazon", "flipkart", "myntra", "google_maps", "reddit", "x"]),
+  source: z.enum(["amazon", "flipkart", "myntra", "swiggy_instamart", "google_maps", "reddit", "x"]),
   rating: z.number().optional(),
   verified: z.boolean().optional(),
   url: z.url().optional(),
@@ -96,10 +96,11 @@ export const AuditReportSchema = z.object({
   sourceStatus: z.strictObject({
     amazon: status, google_lens: status, google_maps: status, youtube: status,
     google_reddit: status, google_ai_overview: status,
-    flipkart: legacyDefault, myntra: legacyDefault, x: legacyDefault,
+    flipkart: legacyDefault, myntra: legacyDefault, swiggy_instamart: legacyDefault, x: legacyDefault,
   } satisfies Record<SourceKey, z.ZodType>),
   rawEvidence: z.object({
     amazon: z.array(z.unknown()).optional(), maps: z.array(z.unknown()).optional(),
+    amazonListing: z.unknown().optional(), instamart: z.array(z.unknown()).optional(),
     flipkart: z.array(z.unknown()).optional(), myntra: z.array(z.unknown()).optional(), x: z.array(z.unknown()).optional(),
     youtube: z.array(z.unknown()).optional(), reddit: z.array(z.unknown()).optional(),
     aiOverview: z.unknown().optional(),
@@ -146,12 +147,29 @@ export interface NormalizedXData {
 export interface NormalizedAmazonData {
   asin: string | null;
   title?: string;
+  brand?: string;
+  availability?: string;
+  url?: string;
   price?: string;
   imageUrl?: string;
   averageRating?: number;
   totalRatings?: number;
   reviews: Review[];
   defectSnippets: string[];
+}
+export interface NormalizedInstamartData {
+  spinId: string | null;
+  title?: string;
+  brand?: string;
+  quantity?: string;
+  price?: string;
+  mrp?: string;
+  imageUrl?: string;
+  averageRating?: number;
+  totalRatings?: number;
+  inStock?: boolean;
+  url?: string;
+  pincode?: string;
 }
 export interface NormalizedMapsData {
   dataId: string | null;
@@ -183,6 +201,7 @@ export interface NormalizedLensData {
 /** A failed or skipped connector can be omitted by the pipeline. */
 export interface AuditEvidence {
   amazon?: NormalizedAmazonData;
+  instamart?: NormalizedInstamartData;
   flipkart?: NormalizedFlipkartData;
   myntra?: NormalizedMyntraData;
   x?: NormalizedXData;

@@ -1,5 +1,4 @@
 import type { NormalizedAiOverviewData, NormalizedRedditData } from "@/types/audit";
-import { withCache } from "../cache";
 import { scrapingdogGet } from "./client";
 import { row, rows, text, webUrl } from "./fields";
 
@@ -37,43 +36,54 @@ async function redditSearch(query: string, country: string): Promise<NormalizedR
 
 function normalizeOverview(value: unknown): NormalizedAiOverviewData | null {
   const overview = row(value);
-  const content = rows(overview.text_blocks).flatMap(block => [
-    text(block.snippet), ...rows(block.list).map(item => text(item.snippet)),
-  ]).filter(Boolean).join("\n");
+  const content = text(overview.reconstructed_markdown) ?? rows(overview.text_blocks).flatMap(block => {
+    const snippet = text(block.snippet) ?? text(block.text);
+    const lines = snippet ? [block.type === "heading" ? "### " + snippet : snippet] : [];
+    lines.push(...listLines(block.items ?? block.list));
+    return lines.length ? [lines.join("\n")] : [];
+  }).join("\n\n");
   if (!content) return null;
   const sources = rows(overview.references).flatMap(item => {
     const title = text(item.title);
-    const url = webUrl(item.link);
+    const url = webUrl(item.url) ?? webUrl(item.link);
     return title && url ? [{ title, url }] : [];
   });
   return { text: content, sources };
 }
 
-async function overviewSearch(query: string, country: string) {
-  // Cache the resolved overview for reuse. The intermediate SERP contains a two-minute token.
-  const params = { query, country, advance_search: true };
-  const result = await withCache("google:resolved-overview", params, 3600, async () => {
-    const search = await scrapingdogGet<Record<string, unknown>>("/google", params, 25_000, 30);
-    const overview = row(search.ai_overview);
-    const inline = normalizeOverview(overview);
-    if (inline) return inline;
-    const reference = webUrl(overview.scrapingdog_link);
-    const link = reference ? new URL(reference) : undefined;
-    const nestedUrl = link?.origin === "https://api.scrapingdog.com" && link.pathname === "/google/ai_overview"
-      ? link.searchParams.get("url") : undefined;
-    const target = webUrl(nestedUrl) ?? webUrl(overview.url);
-    if (!target) return null;
-    const detail = await scrapingdogGet<Record<string, unknown>>("/google/ai_overview", { url: target });
-    return normalizeOverview(detail.ai_overview ?? detail);
+function listLines(value: unknown, depth = 0): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap(item => {
+    const block = row(item);
+    const entry = text(item) ?? text(block.snippet) ?? text(block.text);
+    const nested = listLines(block.items ?? block.list, depth + 1);
+    return entry ? ["  ".repeat(depth) + "- " + entry, ...nested] : nested;
   });
-  return result.data;
+}
+
+async function overviewSearch(query: string, country: string) {
+  const search = await scrapingdogGet<Record<string, unknown>>("/google", {
+    query, country, advance_search: true,
+  });
+  return normalizeOverview(search.ai_overview);
+}
+
+export function fetchGoogleReddit({ redditQuery, country = "in" }: { redditQuery: string; country?: string }) {
+  return redditSearch(redditQuery.trim(), country);
+}
+
+export async function fetchGoogleAiOverview({ primaryQuery, country = "in" }: { primaryQuery: string; country?: string }) {
+  const query = primaryQuery.trim();
+  const mode = await scrapingdogGet<Record<string, unknown>>("/google/ai_mode", { query, country, language: "en" })
+    .catch(() => null);
+  return normalizeOverview(mode) ?? overviewSearch(query, country);
 }
 
 export async function fetchGoogleRedditAndOverview({ primaryQuery, redditQuery, country = "in" }: {
   primaryQuery: string; redditQuery: string; country?: string;
 }): Promise<{ reddit: NormalizedRedditData; aiOverview: NormalizedAiOverviewData | null }> {
   const [reddit, overview] = await Promise.allSettled([
-    redditSearch(redditQuery.trim(), country), overviewSearch(primaryQuery.trim(), country),
+    fetchGoogleReddit({ redditQuery, country }), fetchGoogleAiOverview({ primaryQuery, country }),
   ]);
   if (reddit.status === "rejected" && overview.status === "rejected") throw reddit.reason;
   return { reddit: reddit.status === "fulfilled" ? reddit.value : { threads: [] },

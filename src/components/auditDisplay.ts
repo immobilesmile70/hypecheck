@@ -1,8 +1,9 @@
 import type { SourceKey } from "@/types/audit";
 
 export const sourceNames: Record<SourceKey, string> = {
+  swiggy_instamart: "Swiggy Instamart",
   google_lens: "Google Lens", flipkart: "Flipkart", myntra: "Myntra", google_maps: "Google Maps",
-  youtube: "YouTube", x: "X (Twitter)", google_reddit: "Reddit", google_ai_overview: "AI Overview", amazon: "Amazon",
+  youtube: "YouTube", x: "X (Twitter)", google_reddit: "Reddit", google_ai_overview: "Google AI summary", amazon: "Amazon",
 };
 
 export const demos = [

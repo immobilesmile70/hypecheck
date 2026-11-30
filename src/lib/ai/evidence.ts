@@ -39,7 +39,8 @@ export function excerptsFrom(evidence: AuditEvidence): Excerpt[] {
     }
   }
   if (evidence.aiOverview?.text) hype("overview", { source: "ai_overview", quote: evidence.aiOverview.text });
-  evidence.amazon?.reviews.forEach((r, i) => reality("amazon-" + i, { ...r, source: "amazon" }));
+  evidence.amazon?.reviews.forEach((r, i) => reality("amazon-" + i,
+    { ...r, source: "amazon", url: r.url ?? evidence.amazon?.url }));
   for (const source of ["flipkart", "myntra"] as const) {
     const listing = evidence[source];
     listing?.reviews.forEach((review, i) => reality(source + "-" + i,
@@ -79,6 +80,12 @@ export function modelExcerpts(excerpts: Excerpt[]) {
   return selected;
 }
 
+/** Stock and price are listing facts, separate from customer review excerpts. */
+export function instamartListing(evidence: AuditEvidence) {
+  const listing = evidence.instamart;
+  return listing?.spinId || listing?.title ? listing : undefined;
+}
+
 export function metricsFor(evidence: AuditEvidence, excerpts: Excerpt[], sourceStatus: AuditReport["sourceStatus"]) {
   const videos = evidence.youtube?.videos ?? [];
   const creators = new Set<string>();
@@ -99,10 +106,12 @@ export function metricsFor(evidence: AuditEvidence, excerpts: Excerpt[], sourceS
   // Connector samples prioritize critical feedback. Prefer the listing-wide rating where supplied.
   const reviews = [evidence.flipkart, evidence.myntra, evidence.maps, evidence.amazon].flatMap(source => source?.reviews ?? []);
   const ratings = reviews.flatMap(r => r.rating !== undefined && r.rating >= 1 && r.rating <= 5 ? [r.rating] : []);
-  const aggregate = [evidence.flipkart?.averageRating, evidence.myntra?.averageRating, evidence.maps?.rating,
+  const primaryRating = [evidence.flipkart?.averageRating, evidence.myntra?.averageRating, evidence.maps?.rating,
     evidence.amazon?.averageRating].find(value => value !== undefined && value >= 1 && value <= 5);
-  const rating = aggregate !== undefined ? aggregate :
-    ratings.length ? ratings.reduce((sum, value) => sum + value, 0) / ratings.length : undefined;
+  const listingRatings = [primaryRating, instamartListing(evidence)?.averageRating]
+    .filter((value): value is number => value !== undefined && value >= 1 && value <= 5);
+  const ratingSample = listingRatings.length ? listingRatings : ratings;
+  const rating = ratingSample.length ? ratingSample.reduce((sum, value) => sum + value, 0) / ratingSample.length : undefined;
   const hype = excerpts.filter(item => item.side === "hype");
   const realityItems = excerpts.filter(item => item.side === "reality");
   const negativeText = /\b(?:fake|waste|worst|bad|scam|sticky|broken|overpriced|disappointed|useless|not worth|hair ?fall|side effect|poor|issue|problem|slow|cold|rude)\b/i;

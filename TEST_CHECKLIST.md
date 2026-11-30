@@ -10,7 +10,7 @@ Run from the repository root (`d:\Web Projects\hypecheck`):
 
 - [ ] `npm run typecheck` passes with zero errors (`tsc --noEmit`).
 - [ ] `npm run lint` passes with zero errors (`eslint .`).
-- [ ] `npm test` passes all unit & mocked pipeline tests (`vitest run` — `tests/audit.test.ts`, `src/app/api/upload/route.test.ts`, `src/app/api/audit/pipeline.test.ts`, `src/lib/scrapingdog/cache.test.ts`, `src/lib/scrapingdog/connectors.test.ts`, `src/hooks/useAuditStream.test.ts`).
+- [ ] `npm test` passes the connector, cache, upload, audit pipeline, stream and evidence card tests with mocked providers.
 - [ ] `npm run build` completes cleanly (`next build`).
 - [ ] Confirm no secrets use `NEXT_PUBLIC_*` and `.env.local` is not tracked by Git (`git status`).
 
@@ -33,8 +33,9 @@ Start locally (`npm run dev`) or open your Vercel URL before enabling live scrap
   - [ ] Closing the modal (`X` button or `Esc`) stops playback.
 - [ ] **Interactive Report Features:**
   - [ ] Clicking an item under **Buy instead / Visit instead** starts a new audit for that alternative.
-  - [ ] **Source health** grid shows `cached` / `skipped` / `ok` / `failed` pills accurately.
-  - [ ] **Raw evidence** drawer expands and switches tabs (`Amazon`, `Maps`, `YouTube`, `Reddit`, `AI Overview`) via both click and keyboard (`ArrowLeft` / `ArrowRight` / `Home` / `End`).
+  - [ ] **Source health** shows only successful or cached sources with evidence.
+  - [ ] The evidence drawer offers a tab for each populated source. Click a tab or use `ArrowLeft`, `ArrowRight`, `Home`, and `End` to read its cards. A report with no records has no drawer.
+  - [ ] While an audit runs, the scan indicator and active stages are visible. With reduced motion enabled, the indicators are static.
   - [ ] Clicking **New audit** or **HYPECHECK** logo cancels any active stream and returns to the idle landing state.
 - [ ] **Responsive & Accessibility Checks:**
   - [ ] Desktop projector (`1280×720` / `1440×900`): clean 2-column contradiction layout, no horizontal overflow.
@@ -75,7 +76,7 @@ Set `ENABLE_LIVE_SCRAPING=true` in `.env.local` or Vercel, and verify `/api/heal
   - [ ] `https://www.instagram.com/reel/...` -> `Instagram Reel`
 - [ ] **Live Flow 1 — Product Text or Amazon URL:**
   - [ ] Submit a product name (e.g., `Boat Airdopes 141`) or full Amazon `.in` product URL.
-  - [ ] `PipelineStepper` displays `PRODUCT` + selected API badges (`Amazon`, `YouTube`, `Reddit`, `AI Overview`) and ticks stages live via SSE without waiting until completion.
+  - [ ] Product audit activity updates as sources return. Check Amazon listing details and customer reviews, and check Instamart price and stock when a matching grocery or personal care listing is available.
   - [ ] Report renders real `rawEvidence` records, deterministic scores, and `cached: false` on first run.
   - [ ] Re-running the same query completes faster with Redis cache hits (0 additional Scrapingdog credits).
 - [ ] **Live Flow 2 — Place Text or Google Maps URL:**
@@ -91,7 +92,7 @@ Set `ENABLE_LIVE_SCRAPING=true` in `.env.local` or Vercel, and verify `/api/heal
   - [ ] When Instagram blocks metadata, UI smoothly shows the inline fallback banner (*"Instagram blocked direct caption access..."*) with **Choose a reel screenshot** (no crash, no `error` state).
   - [ ] Upload/paste a screenshot of the product/place from the Reel -> `/api/upload` -> Google Lens identifies candidates -> full audit completes.
 - [ ] **Partial Failure Resilience:**
-  - [ ] If one source returns empty/403/timeout (e.g., AI Overview absent for niche query), its `sourceStatus` badge shows `failed` or `skipped` while the rest of the report renders normally.
+  - [ ] If one source is empty or times out, the API retains its diagnostic in `sourceStatus`. The report displays the evidence from the remaining successful sources.
 
 ---
 

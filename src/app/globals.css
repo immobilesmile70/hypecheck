@@ -120,7 +120,19 @@ main { flex: 1; }
   border-top: 1px solid var(--rule); padding: 11px 0; font-size: 14px; animation: arrive 160ms ease; }
 .stage b { text-transform: capitalize; }
 .stage.done svg, .accent, .health-cached, .health-ok, .stat { color: var(--lime); }
-.stage.running svg { animation: spin 1.4s linear infinite; }
+.scan-card { display: flex; align-items: center; gap: 18px; padding: 16px 20px; margin: 18px 0;
+  border: 1px solid var(--rule); border-radius: 14px; background: var(--panel); color: var(--paper); }
+.scan-card svg { flex: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .stage-arc { animation: spin 2s cubic-bezier(.4,0,.2,1) infinite; }
+  .arc-segment { animation: arc-length 1.6s cubic-bezier(.4,0,.2,1) infinite; }
+  .scan-bar { transform-origin: center; animation: scan-wave 1.7s cubic-bezier(.4,0,.2,1) infinite alternate; }
+}
+@keyframes arc-length {
+  0%, 100% { stroke-dasharray: 9 48; stroke-dashoffset: 0; }
+  50% { stroke-dasharray: 37 20; stroke-dashoffset: -12; }
+}
+@keyframes scan-wave { from { transform: scaleY(.4); } to { transform: scaleY(1); } }
 .stage.error svg, .warn, .health-failed, .severity-high { color: var(--warm); }
 .api-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .pipeline .api-list { margin-bottom: 12px; }
@@ -183,7 +195,18 @@ meter::-webkit-meter-optimum-value { background: #d8d9c9; }
 .raw-tabs button[aria-selected="true"] { border-color: var(--lime); color: var(--lime); }
 .raw-panel { max-height: 300px; overflow: auto; margin: 10px; padding: 12px; background: var(--ink); scrollbar-color: #717665 var(--ink);
   mask-image: linear-gradient(to bottom, black calc(100% - 7px), transparent); }
-.raw-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.55 var(--mono); }
+.source-card { overflow-wrap: anywhere; padding: 10px 4px; }
+.source-card + .source-card { border-top: 1px solid var(--rule); }
+.source-card header, .source-tags { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; }
+.source-card header { justify-content: space-between; }
+.source-card h4 { margin: 0; font-size: 16px; }
+.source-card small { color: var(--muted); }
+.source-card a { color: var(--lime); }
+.source-card header a { font-size: 13px; }
+.source-tags, .source-card p, .source-card ul, .source-card blockquote { margin: 8px 0; }
+.source-card blockquote { border-left: 2px solid var(--rule); padding-left: 10px; }
+.source-card ul { list-style: disc; padding-left: 20px; }
+.source-highlight .timestamp { margin-right: 8px; display: inline-block; }
 dialog { margin: auto; background: var(--panel); color: var(--paper); padding: 22px; border: 1px solid #757968; width: min(520px, calc(100% - 30px)); max-height: 90svh; overflow: auto; }
 dialog::backdrop { background: rgb(5 7 4 / 82%); }
 .video-dialog { width: min(800px, calc(100% - 30px)); }

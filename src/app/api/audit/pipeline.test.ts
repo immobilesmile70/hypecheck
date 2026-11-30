@@ -8,15 +8,17 @@ import { AuditReportSchema, AuditStreamEventSchema, type AuditEvidence } from "@
 import { POST } from "./route";
 
 vi.mock("@/lib/scrapingdog", () => ({
-  fetchAmazonData: vi.fn(), fetchGoogleMapsData: vi.fn(), fetchYouTubeData: vi.fn(),
+  fetchAmazonData: vi.fn(), fetchInstamartData: vi.fn(), fetchGoogleMapsData: vi.fn(), fetchYouTubeData: vi.fn(),
   fetchFlipkartData: vi.fn(), fetchMyntraData: vi.fn(), fetchXData: vi.fn(),
-  fetchGoogleRedditAndOverview: vi.fn(), fetchGoogleLens: vi.fn(),
+  fetchGoogleReddit: vi.fn(), fetchGoogleAiOverview: vi.fn(), fetchGoogleLens: vi.fn(),
 }));
 vi.mock(import("@/lib/ingest/publicPage"), async importOriginal => ({
   ...await importOriginal(), readPublicPage: vi.fn(),
 }));
 
 const placeApis = ["google_maps", "youtube", "x", "google_reddit", "google_ai_overview"];
+const instamart = { spinId: "SPIN-123", title: "Trail Protein Powder", price: "₹499", averageRating: 3,
+  inStock: false, pincode: "560001", url: "https://www.swiggy.com/instamart/item/SPIN-123" };
 const listings = [
   { field: "flipkartUrl", url: "https://www.flipkart.com/trail-shirt/p/itm123?pid=SHIRT1", query: "trail shirt" },
   { field: "myntraUrl", url: "https://www.myntra.com/shirts/trail/cotton-shirt/12345/buy", query: "cotton shirt" },
@@ -47,6 +49,10 @@ beforeEach(() => {
   vi.mocked(readPublicPage).mockImplementation(async url => ({ url, html: "" }));
   vi.mocked(connectors.fetchYouTubeData).mockResolvedValue({ videos: [video] });
   vi.mocked(connectors.fetchXData).mockResolvedValue({ posts: [] });
+  vi.mocked(connectors.fetchGoogleReddit).mockResolvedValue({ threads: [] });
+  vi.mocked(connectors.fetchGoogleAiOverview).mockResolvedValue(null);
+  vi.mocked(connectors.fetchAmazonData).mockResolvedValue({ asin: null, reviews: [], defectSnippets: [] });
+  vi.mocked(connectors.fetchInstamartData).mockResolvedValue({ spinId: null });
 });
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
@@ -61,7 +67,20 @@ describe("live ingest and streaming", () => {
   });
 
   it.each(["https://www.amazon.in/dp/B000123456", "https://amazon.in/gp/product/B000123456/"])("extracts the ASIN from %s", async query => {
-    expect(await normalizeInput({ inputType: "url", query })).toMatchObject({ hints: { asin: "B000123456", entityType: "PRODUCT" } });
+    expect(await normalizeInput({ inputType: "url", query }))
+      .toMatchObject({ hints: { asin: "B000123456", amazonDomain: "in", entityType: "PRODUCT" } });
+  });
+
+  it("preserves the US Amazon storefront when collecting evidence for a direct listing", async () => {
+    const url = "https://www.amazon.com/Trail-Headphones/dp/B000123456";
+    vi.mocked(connectors.fetchAmazonData).mockResolvedValue({ asin: "B000123456", title: "Trail Headphones",
+      price: "$39.99", url, reviews: [], defectSnippets: [] });
+    const response = await audit({ inputType: "url", query: url });
+    const events = (await response.text()).trim().split("\n\n").map(fromFrame);
+    expect(connectors.fetchAmazonData).toHaveBeenCalledWith({ query: "Trail Headphones", asin: "B000123456", domain: "com" });
+    expect(events.at(-1)).toMatchObject({ type: "result", report: { rawEvidence: { amazonListing: { url, price: "$39.99" } } } });
+    expect(connectors.fetchInstamartData).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it.each(listings)("recognizes a direct $field and preserves its canonical listing", async ({ url, field, query }) => {
@@ -191,7 +210,9 @@ describe("live ingest and streaming", () => {
   it("emits completed source frames while a slower source is still pending and preserves a partial report", async () => {
     let finishMaps!: (value: typeof place) => void;
     vi.mocked(connectors.fetchGoogleMapsData).mockReturnValue(new Promise(resolve => { finishMaps = resolve; }));
-    vi.mocked(connectors.fetchGoogleRedditAndOverview).mockRejectedValue(new Error("private upstream error"));
+    vi.mocked(connectors.fetchGoogleReddit).mockRejectedValue(new Error("private upstream error"));
+    const aiOverview = { text: "Perfect ambience.", sources: [{ title: "Cafe listing", url: "https://example.org/cafe" }] };
+    vi.mocked(connectors.fetchGoogleAiOverview).mockResolvedValue(aiOverview);
     const response = await audit({ inputType: "url", query: "https://youtu.be/" + videoId });
     const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
     const events = [];
@@ -211,11 +232,14 @@ describe("live ingest and streaming", () => {
       events.push(fromFrame(value.trim()));
     }
     expect(events.at(-1)).toMatchObject({ type: "result", report: { entityType: "PLACE", cached: false,
-      sourceStatus: { google_maps: { status: "ok", count: 2 }, google_reddit: { status: "failed" } } } });
-    expect(events.filter(e => e.type === "stage" && e.status === "error")).toHaveLength(2);
+      sourceStatus: { google_maps: { status: "ok", count: 2 }, google_reddit: { status: "failed" },
+        google_ai_overview: { status: "ok", count: 1 } }, rawEvidence: { aiOverview } } });
+    expect(events.filter(e => e.type === "stage" && e.status === "error")).toHaveLength(1);
     expect(connectors.fetchYouTubeData).toHaveBeenCalledTimes(1);
     expect(events.find(e => e.type === "router")).toMatchObject({ plan: { selectedApis: placeApis } });
     expect(connectors.fetchXData).toHaveBeenCalledTimes(1);
+    expect(connectors.fetchAmazonData).not.toHaveBeenCalled();
+    expect(connectors.fetchInstamartData).not.toHaveBeenCalled();
   });
 
   it("passes the Lens listing to collection and skips an empty Myntra result", async () => {
@@ -226,13 +250,31 @@ describe("live ingest and streaming", () => {
     vi.mocked(connectors.fetchYouTubeData).mockResolvedValue({ videos: [
       { videoId, title: "Trail shirt fit", description: "After three washes", transcript: [], matchedPhrases: [] },
     ] });
-    vi.mocked(connectors.fetchGoogleRedditAndOverview).mockResolvedValue({ reddit: { threads: [] }, aiOverview: null });
     const response = await audit({ inputType: "screenshot", imageUrl });
     const events = (await response.text()).trim().split("\n\n").map(fromFrame);
     expect(connectors.fetchFlipkartData).toHaveBeenCalledWith({ query, flipkartUrl: url });
     expect(events).toContainEqual(expect.objectContaining({ type: "stage", source: "myntra", status: "skipped" }));
     expect(events.at(-1)).toMatchObject({ type: "result", report: { verdictLabel: "LEGIT HYPE",
       sourceStatus: { flipkart: { status: "ok", count: 0 }, myntra: { status: "skipped" } } } });
+  });
+
+  it("streams Amazon product and Instamart listing evidence for a supplement audit", async () => {
+    const amazonListing = { asin: "B000123456", title: instamart.title, brand: "Trail", price: "₹599",
+      availability: "In stock", averageRating: 4, url: "https://www.amazon.in/dp/B000123456" };
+    const review = { text: "Mixes easily.", rating: 4, verified: true, author: "Pat" };
+    vi.mocked(connectors.fetchAmazonData).mockResolvedValue({ ...amazonListing, reviews: [review], defectSnippets: [] });
+    vi.mocked(connectors.fetchInstamartData).mockResolvedValue(instamart);
+    const response = await audit({ inputType: "text", query: instamart.title });
+    const events = (await response.text()).trim().split("\n\n").map(fromFrame);
+    expect(connectors.fetchAmazonData).toHaveBeenCalledWith({ query: instamart.title, asin: null });
+    expect(connectors.fetchInstamartData).toHaveBeenCalledWith({ query: instamart.title });
+    expect(events).toContainEqual(expect.objectContaining({ type: "stage", source: "swiggy_instamart", status: "done",
+      detail: expect.stringContaining("Out of stock") }));
+    expect(events.at(-1)).toMatchObject({ type: "result", report: { entityType: "PRODUCT",
+      scores: { realityScore: 63 }, sourceStatus: { amazon: { status: "ok", count: 1 },
+        swiggy_instamart: { status: "ok", count: 1 } },
+      rawEvidence: { amazon: [{ ...review, url: amazonListing.url }], amazonListing, instamart: [instamart] } } });
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
 
@@ -261,7 +303,19 @@ describe("routing and synthesis", () => {
       const plan = await routeAudit({ query: "Trail earbuds", evidence: {} });
       expect(clock).toHaveBeenCalledWith(8000);
       expect(plan).toMatchObject({ entityType: "PRODUCT", entityName: "Trail earbuds" });
+      expect(plan.selectedApis).toContain("amazon");
+      expect(plan.selectedApis).not.toContain("swiggy_instamart");
     } finally { clock.mockRestore(); }
+  });
+
+  it("keeps out-of-stock listing facts separate from customer quotes during synthesis", async () => {
+    const plan = await routeAudit({ query: instamart.title, evidence: {} });
+    useModel({});
+    await synthesize(plan, { instamart, youtube: { videos: [video] } });
+    const request = vi.mocked(fetch).mock.calls[0][1]!;
+    const prompt = JSON.parse(JSON.parse(String(request.body)).messages[1].content);
+    expect(prompt.instamartListing).toMatchObject({ price: instamart.price, inStock: false, averageRating: 3 });
+    expect(prompt.excerpts.every((item: { id: string }) => item.id.startsWith("youtube-"))).toBe(true);
   });
 
   it("preserves exact evidence and timestamps, rejects fabricated quotes, and measures actual frequencies", async () => {

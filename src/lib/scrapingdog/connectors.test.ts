@@ -3,8 +3,8 @@ import { getPresetById, listPresets } from "@presets";
 import { AuditReportSchema } from "@/types/audit";
 import { LiveScrapingDisabledError, withCache } from "../cache";
 import { scrapingdogGet } from "./client";
-import { checkRemainingCredits, fetchAmazonData, fetchFlipkartData, fetchGoogleLens, fetchGoogleMapsData,
-  fetchGoogleRedditAndOverview, fetchMyntraData, fetchXData, fetchYouTubeData } from "./index";
+import { checkRemainingCredits, fetchAmazonData, fetchFlipkartData, fetchGoogleAiOverview, fetchGoogleLens, fetchGoogleMapsData,
+  fetchGoogleReddit, fetchGoogleRedditAndOverview, fetchInstamartData, fetchMyntraData, fetchXData, fetchYouTubeData } from "./index";
 
 function upstream(handler: (url: URL) => unknown) {
   const mock = vi.fn(async (url: URL) => {
@@ -66,24 +66,83 @@ describe("offline connectors", () => {
     expect(await checkRemainingCredits()).toBe(38);
   });
 
-  it("resolves an organic ASIN and fetches verified critical reviews, including direct ASIN reuse", async () => {
+  it("resolves an organic ASIN and normalizes Amazon product page data, including direct ASIN reuse", async () => {
+    const image = "https://example.org/earbuds.jpg";
     const mock = upstream(url => {
-      if (url.pathname === "/amazon/search") return { results: [
-        { asin: "AD", sponsored: true }, { asin: "B000000001", price_string: "₹999", stars: "4.1", total_reviews: "1.2K" },
-      ] };
-      expect(url.pathname).toBe("/amazon/reviews");
-      expect(Object.fromEntries(url.searchParams)).toMatchObject({
-        asin: "B000000001", domain: "in", filter_by_star: "critical", reviewer_type: "avp_only_reviews",
-      });
-      return { customer_reviews: [{ review: "Loose charging port.", user: "A", rating: 1, verified_purchase: true },
-        { review: "The charging port cracked.", rating: 2 }] };
+      if (url.pathname === "/amazon/search") {
+        expect(Object.fromEntries(url.searchParams)).toMatchObject({ query: "earbuds", domain: "in" });
+        return { results: [{ asin: "B000000000", sponsored: true }, { asin: "B000000001", sponsored: false }] };
+      }
+      expect(url.pathname).toBe("/amazon/product");
+      expect(Object.fromEntries(url.searchParams)).toMatchObject({ asin: "B000000001", domain: "in", country: "in" });
+      return { title: "Earbuds", brand: "Acme", availability_status: "In Stock", list_price: "₹999",
+        images: [image], average_rating: "4.1 out of 5 stars",
+        total_reviews: "409 ratings", customer_reviews: [
+          { review_snippet: "Loose charging port.", customer_name: "A", rating: "1.0 out of 5 stars", verified_purchase: true },
+          { review: "The charging port cracked.", rating: 2 },
+          { review_title: "Excellent", user: "B", rating: "5.0 out of 5 stars" },
+        ] };
     });
-    const product = await fetchAmazonData({ query: "earbuds" });
-    expect(product).toMatchObject({ averageRating: 4.1, totalRatings: 1200, price: "₹999", defectSnippets: ["Loose charging port."] });
+    const product = await fetchAmazonData({ query: " earbuds " });
+    expect(product).toMatchObject({ title: "Earbuds", brand: "Acme", availability: "In Stock", imageUrl: image, averageRating: 4.1,
+      totalRatings: 409, price: "₹999", defectSnippets: ["Loose charging port."] });
     expect(product.reviews[0]).toMatchObject({ verified: true, rating: 1, author: "A" });
     expect(product.reviews[1].verified).toBeUndefined();
+    expect(product.reviews[2]).toMatchObject({ text: "Excellent", author: "B", rating: 5 });
     await fetchAmazonData({ query: "", asin: product.asin });
     expect(mock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["failed", "sponsored only"])("falls back to Google when Amazon search is %s", async scenario => {
+    const asin = scenario === "failed" ? "B000000005" : "B000000006";
+    const mock = upstream(url => {
+      if (url.pathname === "/amazon/search") return scenario === "failed" ? new Response(null, { status: 403 })
+        : { results: [{ asin: "B000000003", sponsored: true }] };
+      if (url.pathname === "/google") {
+        expect(Object.fromEntries(url.searchParams)).toMatchObject({
+          query: "amazon.in " + scenario, country: "in", advance_search: "true",
+        });
+        return { organic_results: [
+          { link: "https://amazon.in.example.org/dp/B000000004" },
+          { link: "https://www.amazon.in/Listing/dp/" + asin + "?ref=example" },
+        ] };
+      }
+      expect(url.pathname).toBe("/amazon/product");
+      expect(url.searchParams.get("asin")).toBe(asin);
+      return { title: "Fallback listing" };
+    });
+    expect(await fetchAmazonData({ query: scenario })).toMatchObject({ asin, title: "Fallback listing" });
+    expect(mock).toHaveBeenCalledTimes(3);
+  });
+
+  it("chooses a matching organic Instamart listing and normalizes location-specific pricing", async () => {
+    const image = "https://example.org/milk.jpg";
+    const productUrl = "https://instamart.in/p/AMULMILK";
+    const mock = upstream(url => {
+      expect(url.pathname).toBe("/swiggy/instamart/search");
+      expect(Object.fromEntries(url.searchParams)).toMatchObject({ query: "Amul Cow Milk", pincode: "560001" });
+      return { products: [
+        { spin_id: "SPONSORED", name: "Amul Cow Milk", is_sponsored: true },
+        { spin_id: "UNRELATED", name: "Chocolate Biscuits" },
+        { spin_id: "OTHER", name: "Cow Milk", brand: "Other" },
+        { spin_id: "AMULMILK", name: "Cow Milk", brand: "Amul", quantity: "1 ltr", offer_price: 61, mrp: 65,
+          images: [image], rating: 4.3, rating_count: "12.9k", in_stock: false, product_url: productUrl },
+      ] };
+    });
+    const query = " Amul Cow Milk ";
+    const expected = { spinId: "AMULMILK", title: "Cow Milk", brand: "Amul", quantity: "1 ltr", price: "₹61", mrp: "₹65",
+      imageUrl: image, averageRating: 4.3, totalRatings: 12900, inStock: false, url: productUrl, pincode: "560001" };
+    expect(await fetchInstamartData({ query })).toEqual(expected);
+    expect(await fetchInstamartData({ query })).toEqual(expected);
+    expect(mock).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns no Instamart match for unrelated stock at a supplied pincode", async () => {
+    upstream(url => {
+      expect(url.searchParams.get("pincode")).toBe("110001");
+      return { products: [{ spin_id: "OTHER", product: "Chocolate Biscuits" }] };
+    });
+    expect(await fetchInstamartData({ query: "Basmati Rice", pincode: "110001" })).toEqual({ spinId: null });
   });
   it("skips sponsored Flipkart listings and normalizes the organic product and certified-buyer review", async () => {
     const target = "https://www.flipkart.com/trail-pack/p/abc";
@@ -248,27 +307,48 @@ describe("offline connectors", () => {
     await fetchYouTubeData({ videoId: "aaaaaaaaaaa" });
     expect(mock).toHaveBeenCalledTimes(3);
   });
-  it("follows the overview token immediately and caches the resolved overview alongside Reddit", async () => {
+  it("falls back to the inline Google overview and caches it alongside Reddit", async () => {
     const mock = upstream(url => {
-      if (url.pathname.endsWith("/ai_overview")) {
-        expect(url.searchParams.get("url")).toBe("https://www.google.com/async/token");
-        return { ai_overview: { text_blocks: [{ snippet: "A claim." }, { list: [{ snippet: "A detail." }] }],
-          references: [{ title: "Guide", link: "https://example.org/guide" }] } };
-      }
+      if (url.pathname === "/google/ai_mode") return { text_blocks: [] };
+      expect(url.pathname).toBe("/google");
       expect(url.searchParams.get("advance_search")).toBe("true");
       if (url.searchParams.get("query")?.startsWith("site:reddit.com")) return { discussion_and_forums: [
         { title: "Thread", link: "https://reddit.com/r/demo", snippet: "Real feedback." },
         { title: "Spoof", link: "https://reddit.com.example.org", snippet: "Discard" },
       ] };
-      return { ai_overview: { scrapingdog_link: "https://api.scrapingdog.com/google/ai_overview?api_key=fixture-credential&url=https%3A%2F%2Fwww.google.com%2Fasync%2Ftoken" } };
+      return { ai_overview: { text_blocks: [{ snippet: "A claim." }, { list: [{ snippet: "A detail." }] }],
+        references: [{ title: "Guide", link: "https://example.org/guide" }] } };
     });
     const input = { primaryQuery: "test serum", redditQuery: "test serum review" };
     const result = await fetchGoogleRedditAndOverview(input);
     expect(result.reddit.threads).toHaveLength(1);
-    expect(result.aiOverview).toMatchObject({ text: "A claim.\nA detail.", sources: [{ title: "Guide" }] });
+    expect(result.aiOverview).toMatchObject({ text: "A claim.\n\n- A detail.", sources: [{ title: "Guide" }] });
     vi.stubEnv("ENABLE_LIVE_SCRAPING", "false");
     expect(await fetchGoogleRedditAndOverview(input)).toEqual(result);
     expect(mock).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not resolve a token-only overview when AI Mode fails", async () => {
+    const mock = upstream(url => url.pathname === "/google/ai_mode" ? new Response(null, { status: 403 })
+      : { ai_overview: { scrapingdog_link: "https://api.scrapingdog.com/google/ai_overview?url=https://www.google.com/async/token" } });
+    expect(await fetchGoogleAiOverview({ primaryQuery: "Token-only fallback" })).toBeNull();
+    expect(mock.mock.calls.map(([url]) => url.pathname)).toEqual(["/google/ai_mode", "/google"]);
+  });
+
+  it.each([
+    { reconstructed_markdown: "### Summary\n\n- A claim.", text_blocks: [{ snippet: "Unused" }] },
+    { text_blocks: [{ type: "heading", text: "Summary" }, { type: "list", items: [{ snippet: "A claim." }] }] },
+  ])("normalizes AI Mode without requesting a separate AI Overview", async summary => {
+    const query = "AI Mode " + ("reconstructed_markdown" in summary ? "Markdown" : "blocks");
+    const mock = upstream(url => {
+      expect(url.pathname).toBe("/google/ai_mode");
+      expect(Object.fromEntries(url.searchParams)).toMatchObject({ query, country: "in", language: "en" });
+      return { ...summary, references: [{ title: "Guide", url: "https://example.org/mode" }] };
+    });
+    expect(await fetchGoogleAiOverview({ primaryQuery: " " + query + " " })).toEqual({
+      text: "### Summary\n\n- A claim.", sources: [{ title: "Guide", url: "https://example.org/mode" }],
+    });
+    expect(mock).toHaveBeenCalledTimes(1);
   });
   it("preserves Reddit evidence when the overview fails", async () => {
     upstream(url => url.searchParams.get("query")?.startsWith("site:reddit.com") ? { organic_results: [
@@ -332,16 +412,20 @@ describe("offline connectors", () => {
       ] };
       return {};
     });
-    const result = await fetchGoogleRedditAndOverview({ primaryQuery: "creatine", redditQuery: "site:reddit.com creatine" });
-    expect(result.reddit.threads).toEqual([{ title: "Honest thread", url: "https://www.reddit.com/r/fitness/comments/1", snippet: "Works well." }]);
-    expect(mock).toHaveBeenCalledTimes(3);
+    const result = await fetchGoogleReddit({ redditQuery: "site:reddit.com creatine" });
+    expect(result.threads).toEqual([{ title: "Honest thread", url: "https://www.reddit.com/r/fitness/comments/1", snippet: "Works well." }]);
+    expect(mock).toHaveBeenCalledTimes(2);
   });
 
   it("validates each registered demo with live scraping disabled", () => {
     vi.stubEnv("ENABLE_LIVE_SCRAPING", "false");
     const ids = listPresets().map(preset => preset.id);
-    expect(ids).toEqual(expect.arrayContaining(["viral-skincare-serum", "viral-budget-earbuds", "viral-aesthetic-cafe"]));
-    for (const id of ids) expect(AuditReportSchema.parse(getPresetById(id)).cached).toBe(true);
+    expect(ids.toSorted()).toEqual(["sample-product", "viral-aesthetic-cafe", "viral-budget-earbuds", "viral-skincare-serum"]);
+    for (const id of ids) {
+      const report = AuditReportSchema.parse(getPresetById(id));
+      expect(report.cached).toBe(true);
+      expect(report.sourceStatus.swiggy_instamart).toEqual({ status: "skipped", count: 0 });
+    }
     expect(fetch).not.toHaveBeenCalled();
   });
 });

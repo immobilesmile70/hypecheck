@@ -27,27 +27,47 @@ function recurringSnippets(reviews: NormalizedAmazonData["reviews"]) {
   return [...new Set([...byPhrase.values()].filter(quotes => quotes.size > 1).map(quotes => [...quotes][0]))].slice(0, 5);
 }
 
+async function findAsin(query: string, domain: string) {
+  const search = await scrapingdogGet<Record<string, unknown>>("/amazon/search", { query, domain }, 10_000)
+    .catch(() => null);
+  const organic = rows(search?.results).find(item => item.sponsored !== true
+    && item.is_sponsored !== true && /^[A-Z0-9]{10}$/i.test(text(item.asin) ?? ""));
+  if (organic) return text(organic.asin)?.toUpperCase();
+
+  const results = await scrapingdogGet<Record<string, unknown>>("/google", {
+    query: "amazon.in " + query, country: "in", advance_search: true,
+  }, 12_000);
+  for (const item of rows(results.organic_results)) {
+    const link = webUrl(item.link) ?? webUrl(item.url);
+    if (!link) continue;
+    const url = new URL(link);
+    if (!/(^|\.)amazon\.in$/i.test(url.hostname)) continue;
+    const asin = url.pathname.match(/\/dp\/([A-Z0-9]{10})(?:\/|$)/i)?.[1];
+    if (asin) return asin.toUpperCase();
+  }
+}
+
 export async function fetchAmazonData({ query, asin, domain = "in" }: {
   query: string; asin?: string | null; domain?: string;
 }): Promise<NormalizedAmazonData> {
-  let product: Record<string, unknown> = {};
-  if (!asin) {
-    const search = await scrapingdogGet<Record<string, unknown>>("/amazon/search", { query: query.trim(), domain });
-    const products = rows(search.results).filter(item => text(item.asin));
-    product = products.find(item => !item.sponsored) ?? products[0] ?? {};
-    asin = text(product.asin);
-  }
+  asin = text(asin)?.toUpperCase() ?? await findAsin(query.trim(), domain);
   if (!asin) return { asin: null, reviews: [], defectSnippets: [] };
-  const result = await scrapingdogGet<Record<string, unknown>>("/amazon/reviews", {
-    domain, asin, filter_by_star: "critical", reviewer_type: "avp_only_reviews",
+  const product = await scrapingdogGet<Record<string, unknown>>("/amazon/product", {
+    domain, asin, country: domain === "in" ? "in" : "us",
   });
-  const reviews = rows(result.customer_reviews).flatMap(item => {
-    const quote = text(item.review);
+  const reviews = rows(product.customer_reviews).flatMap(item => {
+    const quote = text(item.review_snippet) ?? text(item.review) ?? text(item.review_title);
     if (!quote) return [];
-    return [{ text: quote, author: text(item.user), rating: number(item.rating),
-      verified: verified(item.verified_purchase ?? item.verified), url: webUrl(item.link) }];
+    return [{ text: quote, author: text(item.customer_name) ?? text(item.user), rating: number(item.rating),
+      verified: verified(item.verified_purchase ?? item.verified),
+      url: webUrl(item.review_url) ?? webUrl(item.link) }];
   });
-  return { asin, title: text(product.title), price: text(product.price_string) ?? text(product.price),
-    imageUrl: webUrl(product.image), averageRating: number(result.rating) ?? number(product.stars),
-    totalRatings: number(result.reviews) ?? number(product.total_reviews), reviews, defectSnippets: recurringSnippets(reviews) };
+  return {
+    asin, title: text(product.title), brand: text(product.brand), availability: text(product.availability_status),
+    price: text(product.price) ?? text(product.list_price) ?? (number(product.price ?? product.list_price)?.toString()),
+    url: webUrl(product.url) ?? (/^[a-z.]+$/i.test(domain) ? "https://www.amazon." + domain + "/dp/" + asin : undefined),
+    imageUrl: webUrl(Array.isArray(product.images) ? product.images[0] : undefined),
+    averageRating: number(product.average_rating), totalRatings: number(product.total_reviews),
+    reviews, defectSnippets: recurringSnippets(reviews.filter(review => review.rating !== undefined && review.rating <= 3)),
+  };
 }

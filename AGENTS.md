@@ -27,8 +27,9 @@ All 3 developers work in parallel using Codex (`6.2 Sol` for architecture/logic,
 4. **Verified Scrapingdog Endpoints:**
    - Google Lens (Screenshots): `GET https://api.scrapingdog.com/google_lens` (`url=https://lens.google.com/uploadbyurl?url=<PUBLIC_BLOB_URL>`, `product=true`, `visual_matches=true`)
    - Google Search (Reddit + SERP): `GET https://api.scrapingdog.com/google` (`advance_search=true`, `country=in`)
-   - Google AI Overview: `GET https://api.scrapingdog.com/google/ai_overview` (must consume the `scrapingdog_link` / `url` returned by `/google` within 2 minutes)
-   - Amazon Search & Reviews: `/amazon/search`, `/amazon/reviews` (`domain=in`, `filter_by_star=critical`, `reviewer_type=avp_only_reviews`)
+   - Google AI Mode: `/google/ai_mode` (`query`, `country=in`, `language=en`), with inline `ai_overview` from `/google` as a fallback.
+   - Amazon Search & Product: `/amazon/search` (`query`, `domain=in`) -> ASIN -> `/amazon/product` (`domain=in`, `country=in`) for listing details and sampled customer reviews.
+   - Swiggy Instamart Search: `/swiggy/instamart/search` (`query`, `pincode=560001`) for local prices and stock.
    - Google Maps Search & Reviews: `/google_maps` -> `data_id` -> `/google_maps/reviews` (`sort_by=ratingLow`)
    - YouTube Search & Transcripts: `/youtube/search`, `/youtube/transcripts` (works for standard videos and YouTube Shorts IDs)
 5. **Graceful Instagram Handling:** Instagram Reel links often auth-wall metadata. Attempt lightweight `og:title` / `og:description` extraction; if blocked, emit SSE

@@ -9,6 +9,7 @@ export interface InputHints {
   query: string;
   entityType?: EntityType;
   asin?: string;
+  amazonDomain?: string;
   videoId?: string;
   flipkartUrl?: string;
   myntraUrl?: string;
@@ -28,6 +29,8 @@ type IngestResult =
 const enterName = (reason: string): IngestResult => ({ kind: "fallback", reason, suggestedAction: "enter_name" });
 const ready = (hints: InputHints): IngestResult => ({ kind: "ready", hints });
 const hostOf = (url: URL) => url.hostname.toLowerCase().replace(/\.$/, "").replace(/^(?:www\.|m\.)/, "");
+const amazonDomainFor = (host: string) => /^amazon\.(in|com|co\.uk|de|ca|fr|it|es|co\.jp|com\.au)$/.exec(host)?.[1];
+const amazonAsinFor = (url: URL) => url.pathname.match(/\/(?:dp|gp\/product)\/([a-z0-9]{10})(?:\/|$)/i)?.[1]?.toUpperCase();
 
 function words(value = "") {
   try { value = decodeURIComponent(value.replace(/\+/g, " ")); } catch { /* Use the readable part of malformed slugs. */ }
@@ -230,10 +233,11 @@ async function resolveLink(initial: URL, signal: AbortSignal): Promise<IngestRes
         reason: "Instagram blocked direct caption access. Upload a screenshot of the post to identify it." };
     }
   }
-  const isAmazon = /^amazon\.(?:in|com|co\.uk|de|ca|fr|it|es|co\.jp|com\.au)$/.test(host);
-  const asin = isAmazon ? url.pathname.match(/\/(?:dp|gp\/product)\/([a-z0-9]{10})(?:\/|$)/i)?.[1]?.toUpperCase() : undefined;
-  const slug = isAmazon && url.pathname.match(/^\/([^/]+)\/(?:dp|gp\/product)\//i)?.[1];
-  if (slug) return ready({ query: words(slug), asin, entityType: "PRODUCT", evidence: {} });
+  let amazonDomain = amazonDomainFor(host);
+  let asin = amazonDomain ? amazonAsinFor(url) : undefined;
+  const slug = amazonDomain && url.pathname.match(/^\/([^/]+)\/(?:dp|gp\/product)\//i)?.[1];
+  if (slug) return ready({ query: words(slug), asin, amazonDomain: asin ? amazonDomain : undefined,
+    entityType: "PRODUCT", evidence: {} });
   if (html === undefined) {
     try { ({ html, url } = await readPublicPage(url, signal)); }
     catch (error) {
@@ -245,6 +249,12 @@ async function resolveLink(initial: URL, signal: AbortSignal): Promise<IngestRes
   const canonical = listingHints(url);
   const fields = metadata(html);
   const finalHost = hostOf(url);
+  const finalAmazonDomain = amazonDomainFor(finalHost);
+  const finalAsin = finalAmazonDomain ? amazonAsinFor(url) : undefined;
+  if (finalAsin) {
+    asin = finalAsin;
+    amazonDomain = finalAmazonDomain;
+  }
   const genericRetail = /^(?:amazon\.|flipkart\.com|dl\.flipkart\.com|myntra\.com|nykaa\.com|meesho\.com|ajio\.com|jiomart\.com|bigbasket\.com|blinkit\.com|zepto\.com)/;
   const ignoredHost = /\.(?:example|test|invalid|local)(?:\.|$)/i.test(finalHost) || /^(?:brand|shop|store|instagram|facebook|youtube|google|twitter)\./i.test(finalHost);
   const domainBrand = fields.length && !genericRetail.test(finalHost) && !ignoredHost ? finalHost.split(".")[0] : "";
@@ -252,8 +262,8 @@ async function resolveLink(initial: URL, signal: AbortSignal): Promise<IngestRes
   const brandPrefix = domainBrand && domainBrand.length >= 3 && !rawTitle.toLowerCase().includes(domainBrand)
     ? domainBrand[0].toUpperCase() + domainBrand.slice(1) + " " : "";
   const resolvedQuery = (brandPrefix + rawTitle).slice(0, 200);
-  const product = isAmazon || ["myntra.com", "flipkart.com"].includes(finalHost);
-  return ready({ asin, entityType: product ? "PRODUCT" : undefined, ...canonical,
+  const product = amazonDomain || finalAmazonDomain || ["myntra.com", "flipkart.com"].includes(finalHost);
+  return ready({ asin, amazonDomain: asin ? amazonDomain : undefined, entityType: product ? "PRODUCT" : undefined, ...canonical,
     query: resolvedQuery,
     context: [brandPrefix ? brandPrefix.trim() : "", ...fields].filter(Boolean).join("\n").slice(0, 3000), evidence: {} });
 }

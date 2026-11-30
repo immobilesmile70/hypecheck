@@ -3,9 +3,10 @@ import { withCache } from "../cache";
 import { number } from "./fields";
 
 type Params = Record<string, string | number | boolean | undefined>;
-type Endpoint = "/account" | "/amazon/search" | "/amazon/reviews" | "/google_maps" | "/google_maps/reviews"
+type Endpoint = "/account" | "/amazon/search" | "/amazon/product" | "/google_maps" | "/google_maps/reviews"
   | "/flipkart/search" | "/flipkart/product" | "/myntra/search" | "/myntra/product" | "/x/post"
-  | "/google" | "/google/ai_overview" | "/google_lens" | "/youtube/search" | "/youtube/transcripts";
+  | "/google" | "/google/ai_mode" | "/google_lens" | "/youtube/search" | "/youtube/transcripts"
+  | "/swiggy/instamart/search";
 
 /** A single deadline covers the fetch, response body, backoff, and any retry. */
 export async function scrapingdogGet<T>(endpoint: Endpoint, params: Params, timeoutMs = 20_000, ttlSeconds = 3600): Promise<T> {
