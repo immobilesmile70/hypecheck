@@ -29,9 +29,29 @@ export function excerptsFrom(evidence: AuditEvidence): Excerpt[] {
         timestampSec: Number.isFinite(segment.startSec) && segment.startSec >= 0 ? segment.startSec : undefined,
         author: video.creator, sponsoredSignal: sponsorHits(segment.text).length > 0 });
     }
+    if (video.transcript.reduce((n, segment) => n + segment.text.trim().length, 0) < 120) {
+      for (const [field, quote] of [["title", video.title], ["description", video.description]] as const) {
+        if (quote && !video.transcript.some(segment => segment.text.trim() === quote.trim())) {
+          hype(`youtube-${i}-${field}`, { source: "youtube", quote, videoId: video.videoId,
+            author: video.creator, sponsoredSignal: sponsorHits(quote).length > 0 });
+        }
+      }
+    }
   }
   if (evidence.aiOverview?.text) hype("overview", { source: "ai_overview", quote: evidence.aiOverview.text });
   evidence.amazon?.reviews.forEach((r, i) => reality("amazon-" + i, { ...r, source: "amazon" }));
+  for (const source of ["flipkart", "myntra"] as const) {
+    const listing = evidence[source];
+    listing?.reviews.forEach((review, i) => reality(source + "-" + i,
+      { ...review, source, url: review.url ?? listing.url ?? undefined }));
+  }
+  for (const post of evidence.x?.posts ?? []) {
+    const author = post.author ?? post.handle;
+    const id = "x-" + post.tweetId;
+    if (post.matchedPhrases.length) {
+      hype(id, { source: "x", quote: post.text, url: httpUrl(post.url), author, sponsoredSignal: true });
+    } else reality(id, { source: "x", text: post.text, url: post.url, author });
+  }
   evidence.maps?.reviews.forEach((r, i) => reality("maps-" + i, { ...r, source: "google_maps" }));
   evidence.reddit?.threads.forEach((r, i) => reality("reddit-" + i, { text: r.snippet, url: r.url, source: "reddit" }));
   return excerpts;
@@ -67,22 +87,29 @@ export function metricsFor(evidence: AuditEvidence, excerpts: Excerpt[], sourceS
   for (const video of videos) {
     const hits = video.transcript.flatMap(segment => sponsorHits(segment.text));
     transcriptHits += hits.length;
-    const signals = [...hits, ...sponsorHits(video.description ?? ""), ...video.matchedPhrases];
+    const signals = [...hits, ...sponsorHits(video.title), ...sponsorHits(video.description ?? ""), ...video.matchedPhrases];
     for (const phrase of signals) phrases.add(phrase);
     if (signals.length && video.creator) creators.add(video.creator);
   }
+  for (const post of evidence.x?.posts ?? []) {
+    post.matchedPhrases.forEach(phrase => phrases.add(phrase));
+    const author = post.author ?? post.handle;
+    if (post.matchedPhrases.length && author) creators.add(author);
+  }
   // Connector samples prioritize critical feedback. Prefer the listing-wide rating where supplied.
-  const reviews = [...(evidence.amazon?.reviews ?? []), ...(evidence.maps?.reviews ?? [])];
+  const reviews = [evidence.flipkart, evidence.myntra, evidence.maps, evidence.amazon].flatMap(source => source?.reviews ?? []);
   const ratings = reviews.flatMap(r => r.rating !== undefined && r.rating >= 1 && r.rating <= 5 ? [r.rating] : []);
-  const aggregate = evidence.amazon?.averageRating ?? evidence.maps?.rating;
-  const rating = aggregate !== undefined && aggregate >= 1 && aggregate <= 5 ? aggregate :
+  const aggregate = [evidence.flipkart?.averageRating, evidence.myntra?.averageRating, evidence.maps?.rating,
+    evidence.amazon?.averageRating].find(value => value !== undefined && value >= 1 && value <= 5);
+  const rating = aggregate !== undefined ? aggregate :
     ratings.length ? ratings.reduce((sum, value) => sum + value, 0) / ratings.length : undefined;
   const realityScore = rating === undefined ? 50 : Math.round(25 * (rating - 1));
   const hype = excerpts.filter(item => item.side === "hype");
   const promotional = hype.filter(item => /\b(best|perfect|amazing|must[- ](?:have|visit)|flawless|incredible|love|excellent|game[- ]changer)\b/i.test(item.text));
-  const hypeScore = hype.length ? Math.min(100, 50 + Math.round(40 * promotional.length / hype.length) + (phrases.size ? 10 : 0)) : 50;
+  const hypeScore = hype.length ? 45 + Math.round(45 * promotional.length / hype.length) + (phrases.size ? 10 : 0) : 40;
   const realityCount = excerpts.length - hype.length;
-  const comparable = hype.length > 0 && realityCount > 0;
+  const comparable = (hype.length > 0 && (realityCount > 0 || rating !== undefined))
+    || realityCount >= 2 || (realityCount > 0 && rating !== undefined);
   const successful = Object.values(sourceStatus).filter(s => s.status === "ok" && s.count > 0).length;
   const confidence = comparable ? Math.min(100, 10 * successful + 5 * Math.min(realityCount, 8) + 2 * Math.min(hype.length, 10)) : 0;
   const critical = evidence.amazon?.reviews.filter(r => r.rating !== undefined && r.rating <= 3).length ?? 0;

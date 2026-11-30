@@ -3,8 +3,8 @@ import { getPresetById, listPresets } from "@presets";
 import { AuditReportSchema } from "@/types/audit";
 import { LiveScrapingDisabledError, withCache } from "../cache";
 import { scrapingdogGet } from "./client";
-import { checkRemainingCredits, fetchAmazonData, fetchGoogleLens, fetchGoogleMapsData,
-  fetchGoogleRedditAndOverview, fetchYouTubeData } from "./index";
+import { checkRemainingCredits, fetchAmazonData, fetchFlipkartData, fetchGoogleLens, fetchGoogleMapsData,
+  fetchGoogleRedditAndOverview, fetchMyntraData, fetchXData, fetchYouTubeData } from "./index";
 
 function upstream(handler: (url: URL) => unknown) {
   const mock = vi.fn(async (url: URL) => {
@@ -85,6 +85,108 @@ describe("offline connectors", () => {
     await fetchAmazonData({ query: "", asin: product.asin });
     expect(mock).toHaveBeenCalledTimes(2);
   });
+  it("skips sponsored Flipkart listings and normalizes the organic product and certified-buyer review", async () => {
+    const target = "https://www.flipkart.com/trail-pack/p/abc";
+    const image = "https://example.org/pack.jpg";
+    const mock = upstream(url => {
+      if (url.pathname === "/flipkart/search") {
+        expect(url.searchParams.get("url")).toBe("https://www.flipkart.com/search?q=Trail%20Pack");
+        return { results: [{ product_url: "/paid/p/ad", sponsored: true }, { product_url: "/trail-pack/p/abc" }] };
+      }
+      expect(url.pathname).toBe("/flipkart/product");
+      expect(url.searchParams.get("url")).toBe(target);
+      return { product_results: { title: "Trail Pack", brand: "Trail", pricing: { current_price: 899 },
+        images: [image], rating: "4.4", rating_count: "1,240", specifications: { Capacity: "18 L" },
+        reviews: [{ review: "Comfortable straps", user: "Pat", rating: "4", certified_buyer: "Certified Buyer" }] } };
+    });
+    expect(await fetchFlipkartData({ query: " Trail Pack " })).toEqual({
+      url: target, title: "Trail Pack", brand: "Trail", price: "899", imageUrl: image, averageRating: 4.4,
+      totalRatings: 1240, specifications: { Capacity: "18 L" },
+      reviews: [{ text: "Comfortable straps", author: "Pat", rating: 4, verified: true, url: target }],
+    });
+    expect(mock).toHaveBeenCalledTimes(2);
+  });
+
+  it("fetches a direct Flipkart listing in one request", async () => {
+    const target = "https://www.flipkart.com/cotton-shirt/p/direct";
+    const mock = upstream(url => {
+      expect(url.pathname).toBe("/flipkart/product");
+      expect(url.searchParams.get("url")).toBe(target);
+      return { title: "Cotton Shirt" };
+    });
+    expect(await fetchFlipkartData({ query: "Cotton Shirt", flipkartUrl: target })).toMatchObject({ url: target, title: "Cotton Shirt" });
+    expect(mock).toHaveBeenCalledTimes(1);
+  });
+
+  it("resolves a Myntra landing page and normalizes product details and customer reviews", async () => {
+    const target = "https://www.myntra.com/shirts/trail/12345/buy";
+    const image = "https://example.org/shirt.jpg";
+    const mock = upstream(url => {
+      if (url.pathname === "/myntra/search") {
+        expect(url.searchParams.get("url")).toBe("https://www.myntra.com/cotton-shirt?rawQuery=Cotton%20Shirt");
+        return { products: [{ landingPageUrl: "shirts/trail/12345/buy" }] };
+      }
+      expect(url.pathname).toBe("/myntra/product");
+      expect(url.searchParams.get("url")).toBe(target);
+      return { productName: "Cotton Shirt", brand: { name: "Trail" }, price: 799, image, averageRating: 4.2,
+        ratingCount: "302", specifications: [{ name: "Material", value: "Cotton" }],
+        customer_reviews: [{ comment: "Fits well", name: "Jo", rating: 4 }] };
+    });
+    expect(await fetchMyntraData({ query: " Cotton Shirt " })).toMatchObject({
+      url: target, title: "Cotton Shirt", brand: "Trail", price: "799", imageUrl: image, averageRating: 4.2,
+      totalRatings: 302, specifications: { Material: "Cotton" },
+      reviews: [{ text: "Fits well", author: "Jo", rating: 4, url: target }],
+    });
+    expect(mock).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops after an empty Myntra search", async () => {
+    const mock = upstream(url => {
+      expect(url.pathname).toBe("/myntra/search");
+      return { products: [] };
+    });
+    expect(await fetchMyntraData({ query: "dishwasher" })).toEqual({ url: null, reviews: [] });
+    expect(mock).toHaveBeenCalledTimes(1);
+  });
+
+  it("fetches a direct X post and normalizes author and engagement", async () => {
+    const postUrl = "https://x.com/pat/status/100";
+    const mock = upstream(url => {
+      expect(url.pathname).toBe("/x/post");
+      expect(Object.fromEntries(url.searchParams)).toMatchObject({ tweetId: "100", parsed: "true" });
+      return { data: { tweet_id: "100", tweet: "Held up well", post_url: postUrl, profile_name: "Pat",
+        profile_handle: "pat", likes: "1.2K", retweets: 12, views: "3,200", created_at: "2026-01-15" } };
+    });
+    expect(await fetchXData({ tweetId: "100" })).toEqual({ posts: [
+      { tweetId: "100", text: "Held up well", url: postUrl, author: "Pat", handle: "pat", likes: 1200,
+        retweets: 12, views: 3200, createdAt: "2026-01-15", matchedPhrases: [] },
+    ] });
+    expect(mock).toHaveBeenCalledTimes(1);
+  });
+
+  it("discovers distinct X posts, retaining sponsor cues when another post is unavailable", async () => {
+    const mock = upstream(url => {
+      if (url.pathname === "/google") {
+        expect(Object.fromEntries(url.searchParams)).toMatchObject({
+          query: "(site:x.com OR site:twitter.com) Trail Pack", country: "in", advance_search: "true",
+        });
+        return { organic_results: [
+          { link: "https://example.org/status/10" }, { link: "https://x.com/jo/status/11" },
+          { link: "https://twitter.com/jo/status/11" }, { link: "https://twitter.com/pat/status/12" },
+        ] };
+      }
+      expect(url.pathname).toBe("/x/post");
+      expect(url.searchParams.get("parsed")).toBe("true");
+      if (url.searchParams.get("tweetId") === "12") return new Response(null, { status: 404 });
+      expect(url.searchParams.get("tweetId")).toBe("11");
+      return { tweet_id: "11", tweet: "#ad Use my code for the Trail Pack" };
+    });
+    expect(await fetchXData({ query: "Trail Pack" })).toMatchObject({ posts: [
+      { tweetId: "11", matchedPhrases: ["#ad", "use my code"] },
+    ] });
+    expect(mock.mock.calls.map(([url]) => url.searchParams.get("tweetId")).sort()).toEqual(["11", "12", null]);
+  });
+
   it("resolves a Maps data ID and requests the low-sorted reviews", async () => {
     upstream(url => {
       if (url.pathname === "/google_maps") {
@@ -104,11 +206,28 @@ describe("offline connectors", () => {
     const image = "https://example.org/image?q=a&b=c";
     upstream(url => {
       expect(new URL(url.searchParams.get("url")!).searchParams.get("url")).toBe(image);
-      expect(url.searchParams.get("product")).toBe("true");
-      expect(url.searchParams.get("visual_matches")).toBe("true");
-      return { lens_results: [{ title: "Earbuds", price: { value: "₹999" }, link: "https://example.org/item" }] };
+      expect(url.pathname).toBe("/google_lens");
+      expect(Object.fromEntries(url.searchParams)).toMatchObject({
+        product: "true", visual_matches: "true", exact_matches: "true", country: "in", language: "en",
+      });
+      return { result: {
+        lens_results: [{ title: "Earbuds", price: { value: "₹999" }, link: "https://example.org/item" }],
+        exact_matches: [{ snippet: "Wireless audio", url: "https://example.org/audio" }],
+        knowledge_graph: { name: "Trail Audio" },
+      } };
     });
-    expect((await fetchGoogleLens(image)).matches[0]).toMatchObject({ title: "Earbuds", price: "₹999" });
+    expect((await fetchGoogleLens(image)).matches).toEqual(expect.arrayContaining([
+      expect.objectContaining({ title: "Earbuds", price: "₹999", url: "https://example.org/item" }),
+      expect.objectContaining({ title: "Wireless audio", url: "https://example.org/audio" }),
+      expect.objectContaining({ title: "Trail Audio" }),
+    ]));
+  });
+
+  it("propagates the Lens diagnostic with upstream URLs and credentials redacted", async () => {
+    upstream(() => ({ error: { message: "Image failed at https://provider.example/private using fixture-credential" } }));
+    await expect(fetchGoogleLens("https://example.org/broken.jpg")).rejects.toMatchObject({
+      message: "Google Lens: Image failed at [URL] using [redacted]",
+    });
   });
   it("preserves timestamps, detects split sponsor cues and retains search metadata after a missing transcript", async () => {
     const mock = upstream(url => {

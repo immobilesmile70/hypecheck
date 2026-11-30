@@ -4,6 +4,7 @@ import { number } from "./fields";
 
 type Params = Record<string, string | number | boolean | undefined>;
 type Endpoint = "/account" | "/amazon/search" | "/amazon/reviews" | "/google_maps" | "/google_maps/reviews"
+  | "/flipkart/search" | "/flipkart/product" | "/myntra/search" | "/myntra/product" | "/x/post"
   | "/google" | "/google/ai_overview" | "/google_lens" | "/youtube/search" | "/youtube/transcripts";
 
 /** A single deadline covers the fetch, response body, backoff, and any retry. */
@@ -22,11 +23,16 @@ export async function scrapingdogGet<T>(endpoint: Endpoint, params: Params, time
       const response = await fetch(url, { signal, cache: "no-store", redirect: "error" });
       if (response.ok) {
         // Pagination links and account payloads can echo the credential. Strip it before caching.
-        return JSON.parse(await response.text(), (key, value: unknown) => {
-          if (/^api_?key$/i.test(key)) return undefined;
-          if (typeof value !== "string" || !value.includes(apiKey)) return value;
-          return value.replaceAll(apiKey, "[redacted]");
-        }) as T;
+        const body = await response.text();
+        try {
+          return JSON.parse(body, (key, value: unknown) => {
+            if (/^api_?key$/i.test(key)) return undefined;
+            if (typeof value !== "string" || !value.includes(apiKey)) return value;
+            return value.replaceAll(apiKey, "[redacted]");
+          }) as T;
+        } catch {
+          throw new Error(`Scrapingdog ${endpoint} returned invalid JSON.`);
+        }
       }
       await response.body?.cancel();
       if (attempt > 0 || ![429, 502, 503].includes(response.status)) {

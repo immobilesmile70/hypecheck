@@ -35,7 +35,7 @@ export async function POST(request: Request) {
   const cancel = new AbortController();
   const signal = AbortSignal.any([request.signal, cancel.signal]);
   // Leave room after collection for the 8s synthesis timeout and flushing the final frame.
-  const sourceDeadline = Date.now() + 45_000;
+  const sourceDeadline = Date.now() + 48_000;
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -52,9 +52,13 @@ export async function POST(request: Request) {
           return;
         }
         emit({ type: "stage", stage: "ingest", status: "running", detail: "Identifying the audit subject." });
+        if (input.imageUrl) emit({ type: "stage", stage: "google_lens", source: "google_lens", status: "running",
+          detail: "Looking for visual matches." });
         const normalized = await normalizeInput(input, signal);
         signal.throwIfAborted();
         if (normalized.kind === "fallback") {
+          if (input.imageUrl) emit({ type: "stage", stage: "google_lens", source: "google_lens", status: "error",
+            detail: normalized.reason });
           emit({ type: "stage", stage: "ingest", status: "skipped", detail: "More input is needed." });
           emit({ type: "fallback_required", reason: normalized.reason, suggestedAction: normalized.suggestedAction });
           return;
@@ -62,7 +66,9 @@ export async function POST(request: Request) {
         if (normalized.kind !== "ready") throw new Error("Input unavailable.");
         const { hints } = normalized;
         emit({ type: "stage", stage: "ingest", status: "done", detail: "Identified the input." });
-        if (hints.evidence.lens) emit({ type: "stage", stage: "google_lens", source: "google_lens", status: "done",
+        if (hints.lensFailure) emit({ type: "stage", stage: "google_lens", source: "google_lens", status: "error",
+          detail: hints.lensFailure });
+        else if (hints.evidence.lens) emit({ type: "stage", stage: "google_lens", source: "google_lens", status: "done",
           detail: "Found " + hints.evidence.lens.matches.length + " visual matches." });
         emit({ type: "stage", stage: "router", status: "running", detail: "Choosing sources." });
         const plan = await routeAudit(hints, signal);
@@ -70,6 +76,7 @@ export async function POST(request: Request) {
         emit({ type: "router", plan });
         emit({ type: "stage", stage: "router", status: "done", detail: "Selected sources for " + plan.entityName + "." });
         const { evidence, failures } = await collect(plan, hints.evidence, sourceDeadline, signal, emit);
+        if (hints.lensFailure) failures.google_lens = hints.lensFailure;
         signal.throwIfAborted();
         emit({ type: "stage", stage: "synthesize", status: "running", detail: "Comparing claims and customer evidence." });
         const report = await synthesize(plan, evidence, failures, signal);

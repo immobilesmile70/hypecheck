@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as connectors from "@/lib/scrapingdog";
 import { normalizeInput } from "@/lib/ingest/normalizeInput";
+import { readPublicPage } from "@/lib/ingest/publicPage";
 import { routeAudit } from "@/lib/ai/router";
 import { synthesize } from "@/lib/ai/synthesize";
 import { AuditReportSchema, AuditStreamEventSchema, type AuditEvidence } from "@/types/audit";
@@ -8,9 +9,19 @@ import { POST } from "./route";
 
 vi.mock("@/lib/scrapingdog", () => ({
   fetchAmazonData: vi.fn(), fetchGoogleMapsData: vi.fn(), fetchYouTubeData: vi.fn(),
+  fetchFlipkartData: vi.fn(), fetchMyntraData: vi.fn(), fetchXData: vi.fn(),
   fetchGoogleRedditAndOverview: vi.fn(), fetchGoogleLens: vi.fn(),
 }));
+vi.mock(import("@/lib/ingest/publicPage"), async importOriginal => ({
+  ...await importOriginal(), readPublicPage: vi.fn(),
+}));
 
+const placeApis = ["google_maps", "youtube", "x", "google_reddit", "google_ai_overview"];
+const listings = [
+  { field: "flipkartUrl", url: "https://www.flipkart.com/trail-shirt/p/itm123?pid=SHIRT1", query: "trail shirt" },
+  { field: "myntraUrl", url: "https://www.myntra.com/shirts/trail/cotton-shirt/12345/buy", query: "cotton shirt" },
+] as const;
+const imageUrl = "https://example.org/shirt.png";
 const videoId = "Abc-123_xyZ";
 const video = { videoId, title: "A weekend at Cedar Cafe", creator: "Jo", matchedPhrases: [],
   transcript: [{ startSec: 17.5, text: "Perfect service. Use my code." }] };
@@ -32,7 +43,10 @@ function useModel(content: unknown) {
 beforeEach(() => {
   vi.stubEnv("ENABLE_LIVE_SCRAPING", "true");
   vi.stubEnv("LLM_API_KEY", "");
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Unexpected HTTP request")));
+  vi.mocked(readPublicPage).mockImplementation(async url => ({ url, html: "" }));
   vi.mocked(connectors.fetchYouTubeData).mockResolvedValue({ videos: [video] });
+  vi.mocked(connectors.fetchXData).mockResolvedValue({ posts: [] });
 });
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
@@ -48,6 +62,81 @@ describe("live ingest and streaming", () => {
 
   it.each(["https://www.amazon.in/dp/B000123456", "https://amazon.in/gp/product/B000123456/"])("extracts the ASIN from %s", async query => {
     expect(await normalizeInput({ inputType: "url", query })).toMatchObject({ hints: { asin: "B000123456", entityType: "PRODUCT" } });
+  });
+
+  it.each(listings)("recognizes a direct $field and preserves its canonical listing", async ({ url, field, query }) => {
+    const link = new URL(url);
+    link.searchParams.set("ref", "feed");
+    expect(await normalizeInput({ inputType: "url", query: link.href })).toMatchObject({
+      kind: "ready", hints: { query, entityType: "PRODUCT", [field]: url },
+    });
+    expect(readPublicPage).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { short: "https://fkrt.it/trail", destination: listings[0].url,
+      hints: { entityType: "PRODUCT", query: listings[0].query, flipkartUrl: listings[0].url } },
+    { short: "https://maps.app.goo.gl/cedar", destination: "https://www.google.com/maps/place/Cedar+Cafe",
+      hints: { entityType: "PLACE", query: "Cedar Cafe" } },
+  ])("identifies the resolved destination of $short", async ({ short, destination, hints }) => {
+    vi.mocked(readPublicPage).mockResolvedValue({ url: new URL(destination), html: "" });
+    expect(await normalizeInput({ inputType: "url", query: short })).toMatchObject({ kind: "ready", hints });
+    expect(readPublicPage).toHaveBeenCalledWith(new URL(short), expect.any(AbortSignal), true);
+  });
+
+  it("uses the D2C page title and description as product context", async () => {
+    const url = new URL("https://brand.example/shop/123");
+    vi.mocked(readPublicPage).mockResolvedValue({ url, html:
+      '<title>Trail Shirt</title><meta property="og:description" content="Cotton for summer">' });
+    expect(await normalizeInput({ inputType: "url", query: url.href })).toMatchObject({
+      kind: "ready", hints: { query: "Trail Shirt", context: "Trail Shirt\nCotton for summer" },
+    });
+  });
+
+  it("uses the direct X post text and retains the post as evidence", async () => {
+    const post = { tweetId: "12345", text: "Trail Shirt held up well", url: "https://x.com/pat/status/12345", matchedPhrases: [] };
+    vi.mocked(connectors.fetchXData).mockResolvedValue({ posts: [post] });
+    expect(await normalizeInput({ inputType: "url", query: post.url })).toMatchObject({
+      kind: "ready", hints: { tweetId: post.tweetId, query: post.text, context: post.text, evidence: { x: { posts: [post] } } },
+    });
+    expect(connectors.fetchXData).toHaveBeenCalledWith({ tweetId: post.tweetId });
+    expect(readPublicPage).not.toHaveBeenCalled();
+  });
+
+  it.each(listings)("preserves a Lens $field hint even without a title", async ({ url, field, query }) => {
+    const lens = { matches: [{ title: "", url }] };
+    vi.mocked(connectors.fetchGoogleLens).mockResolvedValue(lens);
+    expect(await normalizeInput({ inputType: "screenshot", imageUrl })).toMatchObject({
+      kind: "ready", hints: { entityType: "PRODUCT", query, [field]: url, evidence: { lens } },
+    });
+  });
+
+  it("allows a slow Lens match within the 25-second budget", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(connectors.fetchGoogleLens).mockImplementation(() => new Promise(resolve =>
+        setTimeout(() => resolve({ matches: [{ title: "Trail Shirt" }] }), 24_999)));
+      const result = normalizeInput({ inputType: "screenshot", imageUrl });
+      await vi.advanceTimersByTimeAsync(25_000);
+      expect(await result).toMatchObject({ kind: "ready", hints: { query: "Trail Shirt" } });
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("uses the typed query when Lens fails and keeps the diagnostic", async () => {
+    vi.mocked(connectors.fetchGoogleLens).mockRejectedValue(new Error("Image lookup unavailable"));
+    expect(await normalizeInput({ inputType: "screenshot", imageUrl, query: "Trail Shirt" })).toMatchObject({
+      kind: "ready", hints: { query: "Trail Shirt", imageUrl, lensFailure: expect.stringContaining("Image lookup unavailable") },
+    });
+  });
+
+  it("streams the Lens error before requesting a name for an unidentified screenshot", async () => {
+    vi.mocked(connectors.fetchGoogleLens).mockRejectedValue(new Error("Image lookup unavailable"));
+    const response = await audit({ inputType: "screenshot", imageUrl });
+    const events = (await response.text()).trim().split("\n\n").map(fromFrame);
+    expect(events.slice(0, -1)).toContainEqual(expect.objectContaining({
+      type: "stage", source: "google_lens", status: "error", detail: expect.stringContaining("Image lookup unavailable"),
+    }));
+    expect(events.at(-1)).toMatchObject({ type: "fallback_required", suggestedAction: "enter_name" });
   });
 
   it("decodes a Maps place and uses Lens visual candidates to identify a screenshot", async () => {
@@ -76,7 +165,9 @@ describe("live ingest and streaming", () => {
     const fetch = vi.fn().mockResolvedValue(new Response('<meta content="A visit to Cedar Cafe" property="og:description">'));
     vi.stubGlobal("fetch", fetch);
     expect(await normalizeInput({ inputType: "url", query: "https://instagram.com/reel/xyz/?ref=1" })).toMatchObject({ hints: { query: "A visit to Cedar Cafe" } });
-    expect(await normalizeInput({ inputType: "url", query: "https://instagram.com.example.org/reel/xyz" })).toMatchObject({ kind: "fallback" });
+    const lookalike = "https://instagram.com.example.org/reel/xyz";
+    expect(await normalizeInput({ inputType: "url", query: lookalike })).toMatchObject({ kind: "ready", hints: { query: "xyz" } });
+    expect(readPublicPage).toHaveBeenCalledWith(new URL(lookalike), expect.any(AbortSignal));
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledWith("https://www.instagram.com/reel/xyz/", expect.objectContaining({ redirect: "error" }));
   });
@@ -107,7 +198,25 @@ describe("live ingest and streaming", () => {
       sourceStatus: { google_maps: { status: "ok", count: 2 }, google_reddit: { status: "failed" } } } });
     expect(events.filter(e => e.type === "stage" && e.status === "error")).toHaveLength(2);
     expect(connectors.fetchYouTubeData).toHaveBeenCalledTimes(1);
-    expect(connectors.fetchAmazonData).not.toHaveBeenCalled();
+    expect(events.find(e => e.type === "router")).toMatchObject({ plan: { selectedApis: placeApis } });
+    expect(connectors.fetchXData).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes the Lens listing to collection and skips an empty Myntra result", async () => {
+    const { url, query } = listings[0];
+    vi.mocked(connectors.fetchGoogleLens).mockResolvedValue({ matches: [{ title: "", url }] });
+    vi.mocked(connectors.fetchFlipkartData).mockResolvedValue({ url, averageRating: 4.4, reviews: [] });
+    vi.mocked(connectors.fetchMyntraData).mockResolvedValue({ url: null, reviews: [] });
+    vi.mocked(connectors.fetchYouTubeData).mockResolvedValue({ videos: [
+      { videoId, title: "Trail shirt fit", description: "After three washes", transcript: [], matchedPhrases: [] },
+    ] });
+    vi.mocked(connectors.fetchGoogleRedditAndOverview).mockResolvedValue({ reddit: { threads: [] }, aiOverview: null });
+    const response = await audit({ inputType: "screenshot", imageUrl });
+    const events = (await response.text()).trim().split("\n\n").map(fromFrame);
+    expect(connectors.fetchFlipkartData).toHaveBeenCalledWith({ query, flipkartUrl: url });
+    expect(events).toContainEqual(expect.objectContaining({ type: "stage", source: "myntra", status: "skipped" }));
+    expect(events.at(-1)).toMatchObject({ type: "result", report: { verdictLabel: "LEGIT HYPE",
+      sourceStatus: { flipkart: { status: "ok", count: 0 }, myntra: { status: "skipped" } } } });
   });
 });
 
@@ -115,13 +224,13 @@ describe("routing and synthesis", () => {
   it("accepts a minimal valid model plan and replaces invented input IDs", async () => {
     useModel({ entityName: "Cedar Cafe", entityType: "PLACE", locationHint: "Pune", asin: "made-up", videoId: "made-up",
       selectedApis: ["google_maps", "youtube"], queries: { primary: "Cedar Cafe Pune", reddit: "Cedar Cafe site:reddit.com", youtube: "Cedar Cafe vlog", maps: "Cedar Cafe Pune" } });
-    expect(await routeAudit({ query: "Cedar", evidence: {} })).toMatchObject({ locationHint: "Pune", asin: null, videoId: null, selectedApis: ["google_maps", "youtube"] });
+    expect(await routeAudit({ query: "Cedar", evidence: {} })).toMatchObject({ locationHint: "Pune", asin: null, videoId: null, selectedApis: placeApis });
   });
 
   it("uses the deterministic route after invalid JSON-mode output", async () => {
     useModel({ entityType: "OTHER" });
     expect(await routeAudit({ query: "Cedar Cafe, Pune", evidence: {} })).toMatchObject({
-      entityType: "PLACE", locationHint: "Pune", selectedApis: ["google_maps", "youtube", "google_reddit", "google_ai_overview"],
+      entityType: "PLACE", locationHint: "Pune", selectedApis: placeApis,
     });
   });
 
@@ -172,5 +281,31 @@ describe("routing and synthesis", () => {
     expect(prompt.length).toBeLessThan(12_000);
     expect(prompt).toContain("amazon-0");
     expect(prompt).toContain("youtube-0-0");
+  });
+
+  it("uses marketplace and community feedback for an underhyped product without promotional claims", async () => {
+    const plan = await routeAudit({ query: "Trail shirt", evidence: {} });
+    const evidence: AuditEvidence = {
+      flipkart: { url: listings[0].url, averageRating: 4.4, reviews: [{ text: "Comfortable fit.", rating: 4 }] },
+      myntra: { url: listings[1].url, reviews: [{ text: "Held its shape." }] },
+      reddit: { threads: [{ title: "Fit", snippet: "True to size.", url: "https://reddit.com/r/shirts" }] },
+      x: { posts: [{ tweetId: "12", text: "Still wearing mine.", url: "https://x.com/a/status/12", matchedPhrases: [] }] },
+    };
+    const report = AuditReportSchema.parse(await synthesize(plan, evidence));
+    expect(report).toMatchObject({ verdictLabel: "LEGIT HYPE", scores: { realityScore: 85, hypeScore: 40 },
+      sponsorSignals: { detected: false } });
+    expect(report.verdictSummary).toContain("4 review and community excerpts");
+  });
+
+  it.each(["flipkart", "myntra"] as const)("compares captionless video metadata with a %s listing rating", async source => {
+    const plan = await routeAudit({ query: "Trail shirt", evidence: {} });
+    const listing = { url: source === "flipkart" ? listings[0].url : listings[1].url, reviews: [], averageRating: 4.4 };
+    const youtube = { videos: [{ videoId, title: "Trail shirt fit", description: "After three washes", transcript: [], matchedPhrases: [] }] };
+    const report = await synthesize(plan, { [source]: listing, youtube });
+    expect(report).toMatchObject({ verdictLabel: "LEGIT HYPE", scores: { realityScore: 85 } });
+    expect(report.verdictSummary).toContain("2 claim excerpts");
+    expect(report.verdictSummary).toContain("rating");
+    expect((await synthesize(plan, { [source]: listing })).verdictLabel).toBe("INSUFFICIENT DATA");
+    expect((await synthesize(plan, { youtube })).verdictLabel).toBe("INSUFFICIENT DATA");
   });
 });

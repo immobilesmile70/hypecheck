@@ -4,7 +4,7 @@ import { z } from "zod";
 export const EntityTypeSchema = z.enum(["PRODUCT", "PLACE"]);
 export const InputModeSchema = z.enum(["text", "url", "screenshot"]);
 export const SourceKeySchema = z.enum([
-  "google_lens", "amazon", "google_maps", "youtube", "google_reddit", "google_ai_overview",
+  "google_lens", "amazon", "flipkart", "myntra", "x", "google_maps", "youtube", "google_reddit", "google_ai_overview",
 ]);
 export type EntityType = z.infer<typeof EntityTypeSchema>;
 export type InputMode = z.infer<typeof InputModeSchema>;
@@ -25,6 +25,9 @@ export const RouterPlanSchema = z.object({
   locationHint: z.string().nullable(),
   asin: z.string().nullable(),
   videoId: z.string().nullable(),
+  flipkartUrl: z.string().nullable().optional(),
+  myntraUrl: z.string().nullable().optional(),
+  tweetId: z.string().nullable().optional(),
   selectedApis: z.array(SourceKeySchema),
   queries: z.object({
     primary: z.string(), reddit: z.string(), youtube: z.string(), maps: z.string().optional(),
@@ -34,7 +37,7 @@ export type RouterPlan = z.infer<typeof RouterPlanSchema>;
 
 const realityQuoteSchema = z.object({
   text: z.string(),
-  source: z.enum(["amazon", "google_maps", "reddit"]),
+  source: z.enum(["amazon", "flipkart", "myntra", "google_maps", "reddit", "x"]),
   rating: z.number().optional(),
   verified: z.boolean().optional(),
   url: z.url().optional(),
@@ -47,7 +50,7 @@ export const ContradictionItemSchema = z.object({
   severity: z.enum(["high", "medium", "low"]),
   hypeClaim: z.object({
     quote: z.string(),
-    source: z.enum(["youtube", "ai_overview", "social"]),
+    source: z.enum(["youtube", "ai_overview", "social", "x"]),
     author: z.string().optional(),
     url: z.url().optional(),
     videoId: z.string().optional(),
@@ -59,6 +62,13 @@ export const ContradictionItemSchema = z.object({
   }),
 });
 export type ContradictionItem = z.infer<typeof ContradictionItemSchema>;
+
+const status = z.object({
+  status: z.enum(["ok", "skipped", "failed", "cached"]),
+  count: z.number().int().nonnegative(),
+  note: z.string().optional(),
+});
+const legacyDefault = status.default({ status: "skipped", count: 0 });
 
 export const AuditReportSchema = z.object({
   id: z.string(),
@@ -78,13 +88,14 @@ export const AuditReportSchema = z.object({
   contradictions: z.array(ContradictionItemSchema),
   redFlags: z.array(z.object({ label: z.string(), frequency: z.string(), source: SourceKeySchema })),
   alternatives: z.array(z.object({ name: z.string(), reason: z.string(), sourceUrl: z.url().optional() })),
-  sourceStatus: z.record(SourceKeySchema, z.object({
-    status: z.enum(["ok", "skipped", "failed", "cached"]),
-    count: z.number().int().nonnegative(),
-    note: z.string().optional(),
-  })),
+  sourceStatus: z.strictObject({
+    amazon: status, google_lens: status, google_maps: status, youtube: status,
+    google_reddit: status, google_ai_overview: status,
+    flipkart: legacyDefault, myntra: legacyDefault, x: legacyDefault,
+  } satisfies Record<SourceKey, z.ZodType>),
   rawEvidence: z.object({
     amazon: z.array(z.unknown()).optional(), maps: z.array(z.unknown()).optional(),
+    flipkart: z.array(z.unknown()).optional(), myntra: z.array(z.unknown()).optional(), x: z.array(z.unknown()).optional(),
     youtube: z.array(z.unknown()).optional(), reddit: z.array(z.unknown()).optional(),
     aiOverview: z.unknown().optional(),
   }),
@@ -109,6 +120,24 @@ export type AuditStreamEvent = z.infer<typeof AuditStreamEventSchema>;
 
 /** Server-side connector outputs. Missing source metadata stays absent. */
 type Review = Omit<z.infer<typeof realityQuoteSchema>, "source">;
+export interface NormalizedFlipkartData {
+  url: string | null;
+  title?: string;
+  brand?: string;
+  price?: string;
+  imageUrl?: string;
+  averageRating?: number;
+  totalRatings?: number;
+  reviews: Review[];
+  specifications?: Record<string, string>;
+}
+export type NormalizedMyntraData = NormalizedFlipkartData;
+export interface NormalizedXData {
+  posts: Array<{
+    tweetId: string; text: string; url: string; author?: string; handle?: string;
+    likes?: number; retweets?: number; views?: number; createdAt?: string; matchedPhrases: string[];
+  }>;
+}
 export interface NormalizedAmazonData {
   asin: string | null;
   title?: string;
@@ -143,12 +172,15 @@ export interface NormalizedAiOverviewData {
   sources: Array<{ title: string; url: string }>;
 }
 export interface NormalizedLensData {
-  matches: Array<{ title: string; url?: string; thumbnail?: string; price?: string }>;
+  matches: Array<{ title: string; source?: string; url?: string; thumbnail?: string; price?: string }>;
 }
 
 /** A failed or skipped connector can be omitted by the pipeline. */
 export interface AuditEvidence {
   amazon?: NormalizedAmazonData;
+  flipkart?: NormalizedFlipkartData;
+  myntra?: NormalizedMyntraData;
+  x?: NormalizedXData;
   maps?: NormalizedMapsData;
   youtube?: NormalizedYouTubeData;
   reddit?: NormalizedRedditData;

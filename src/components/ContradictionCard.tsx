@@ -3,7 +3,7 @@
 import { ArrowUpRight, BadgeCheck, Play, Star, X } from "lucide-react";
 import { useRef, useState } from "react";
 import type { ContradictionItem } from "@/types/audit";
-import { safeLink } from "./auditDisplay";
+import { safeLink, sourceNames } from "./auditDisplay";
 
 export function ContradictionCard({ item }: { item: ContradictionItem }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -12,7 +12,7 @@ export function ContradictionCard({ item }: { item: ContradictionItem }) {
   const time = Math.floor(claim.timestampSec ?? 0);
   const stamp = [Math.floor(time / 60), time % 60].map(v => String(v).padStart(2, "0")).join(":");
   const video = claim.videoId && /^[\w-]{11}$/.test(claim.videoId) && claim.timestampSec !== undefined ? claim.videoId : null;
-  const claimSource = { youtube: "YouTube", social: "Social", ai_overview: "AI Overview" }[claim.source];
+  const claimSource = { youtube: sourceNames.youtube, social: "Social", ai_overview: sourceNames.google_ai_overview, x: sourceNames.x }[claim.source];
   return <article className="comparison">
     <header><h3>{item.aspect}</h3><span className={"tag severity-" + item.severity}>{item.severity} severity</span></header>
     <div className="split"><section><h4>The hype</h4><blockquote>“{claim.quote}”</blockquote>
@@ -26,7 +26,7 @@ export function ContradictionCard({ item }: { item: ContradictionItem }) {
       {realityCheck.statLabel && <span className="tag stat">{realityCheck.statLabel}</span>}
       {realityCheck.quotes.map((quote, i) => <figure key={i}><blockquote>“{quote.text}”</blockquote>
         <figcaption className="byline">
-          <span>{ { amazon: "Amazon", google_maps: "Google Maps", reddit: "Reddit" }[quote.source] }</span>
+          <span>{sourceNames[quote.source === "reddit" ? "google_reddit" : quote.source]}</span>
           {quote.author && <span>{quote.author}</span>}
           {quote.rating !== undefined && <span><Star size={12}/> {quote.rating}/5</span>}
           {quote.verified && <span><BadgeCheck size={14}/> Verified</span>}

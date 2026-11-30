@@ -46,14 +46,28 @@ async function responseError(response: Response, fallback: string) {
   return new Error(typeof data?.error === "string" ? data.error : fallback);
 }
 
+async function uploadScreenshot(file: File, signal: AbortSignal): Promise<string> {
+  const form = new FormData();
+  form.append("file", file);
+  const upload = await fetch("/api/upload", { method: "POST", body: form, signal });
+  if (!upload.ok) throw await responseError(upload, "Screenshot upload failed. Please try again.");
+  const { imageUrl } = await upload.json();
+  if (typeof imageUrl !== "string" || !/^https?:\/\//i.test(imageUrl)) {
+    throw new Error("The upload did not return an image link. Try attaching the screenshot again.");
+  }
+  return imageUrl;
+}
+
 export function useAuditStream() {
   const [state, setState] = useState<AuditState>(initial);
   const active = useRef<AbortController | null>(null);
+  const uploaded = useRef<{ file: File; imageUrl: string } | null>(null);
   useEffect(() => () => active.current?.abort(), []);
 
   function reset() {
     active.current?.abort();
     active.current = null;
+    uploaded.current = null;
     setState(initial);
   }
 
@@ -62,21 +76,17 @@ export function useAuditStream() {
     const controller = new AbortController();
     active.current = controller;
     const { signal } = controller;
-    setState({ ...initial, status: screenshot ? "uploading" : "streaming" });
+    const previousUpload = uploaded.current;
+    const previousUrl = previousUpload?.file === screenshot ? previousUpload?.imageUrl : undefined;
+    setState({ ...initial, status: screenshot && !previousUrl ? "uploading" : "streaming" });
     try {
       let payload = input;
       if (screenshot) {
-        const form = new FormData();
-        form.append("file", screenshot);
-        const upload = await fetch("/api/upload", { method: "POST", body: form, signal });
-        if (!upload.ok) throw await responseError(upload, "Screenshot upload failed. Please try again.");
-        const { imageUrl } = await upload.json();
-        if (typeof imageUrl !== "string" || !/^https?:\/\//i.test(imageUrl)) {
-          throw new Error("The upload did not return an image link. Try attaching the screenshot again.");
-        }
+        const imageUrl = previousUrl ?? await uploadScreenshot(screenshot, signal);
         signal.throwIfAborted();
+        uploaded.current = { file: screenshot, imageUrl };
         payload = { ...input, inputType: "screenshot", imageUrl };
-        setState({ ...initial, status: "streaming" });
+        if (!previousUrl) setState({ ...initial, status: "streaming" });
       }
       const response = await fetch("/api/audit", {
         method: "POST", headers: { "Content-Type": "application/json", Accept: "text/event-stream" },

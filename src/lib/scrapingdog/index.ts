@@ -1,4 +1,7 @@
 export { fetchAmazonData } from "./amazon";
+export { fetchFlipkartData } from "./flipkart";
+export { fetchMyntraData } from "./myntra";
+export { fetchXData } from "./x";
 export { fetchGoogleMapsData } from "./maps";
 export { fetchGoogleRedditAndOverview } from "./google";
 export { fetchGoogleLens } from "./lens";

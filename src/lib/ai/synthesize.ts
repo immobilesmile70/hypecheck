@@ -20,40 +20,67 @@ const synthesisSchema = z.strictObject({
 
 export function sourceCounts(evidence: AuditEvidence): Record<SourceKey, number | undefined> {
   return { amazon: evidence.amazon?.reviews.length, google_maps: evidence.maps?.reviews.length,
+    flipkart: evidence.flipkart?.reviews.length, myntra: evidence.myntra?.reviews.length,
+    x: evidence.x?.posts.length,
     youtube: evidence.youtube?.videos.length, google_reddit: evidence.reddit?.threads.length,
     google_ai_overview: evidence.aiOverview && Number(!!evidence.aiOverview.text.trim()),
     google_lens: evidence.lens?.matches.length };
 }
 
-export async function synthesize(plan: RouterPlan, evidence: AuditEvidence, failures: Partial<Record<SourceKey, string>> = {},
-  signal = new AbortController().signal): Promise<AuditReport> {
+export function sourceStatuses(evidence: AuditEvidence, failures: Partial<Record<SourceKey, string>> = {}) {
   const sourceStatus = {} as AuditReport["sourceStatus"];
   for (const [key, count] of Object.entries(sourceCounts(evidence))) {
     const source = key as SourceKey;
     sourceStatus[source] = failures[source] ? { status: "failed", count: 0, note: failures[source] }
       : count === undefined ? { status: "skipped", count: 0 } : { status: "ok", count };
   }
+  for (const [source, name] of [["flipkart", "Flipkart"], ["myntra", "Myntra"]] as const) {
+    const listing = evidence[source];
+    if (!listing || failures[source]) continue;
+    if (!listing.url && !listing.reviews.length) {
+      sourceStatus[source] = { status: "skipped", count: 0, note: "No matching " + name + " listing." };
+    } else {
+      const rating = listing.averageRating !== undefined ? " Listing rating: " + listing.averageRating + "/5." : "";
+      sourceStatus[source].note = listing.reviews.length + " sampled reviews." + rating;
+    }
+  }
+  if (evidence.x) sourceStatus.x.note = evidence.x.posts.length + " posts, including " +
+    evidence.x.posts.filter(p => p.matchedPhrases.length).length + " with sponsorship signals.";
+  if (evidence.reddit) sourceStatus.google_reddit.note = "Sampled Reddit discussion snippets.";
+  if (evidence.aiOverview) sourceStatus.google_ai_overview.note = "Google AI Overview with " + evidence.aiOverview.sources.length + " references.";
+  if (evidence.lens && !failures.google_lens) sourceStatus.google_lens.note = "Visual matches for the supplied image.";
+  return sourceStatus;
+}
+
+export async function synthesize(plan: RouterPlan, evidence: AuditEvidence, failures: Partial<Record<SourceKey, string>> = {},
+  signal = new AbortController().signal): Promise<AuditReport> {
+  const sourceStatus = sourceStatuses(evidence, failures);
   const excerpts = excerptsFrom(evidence);
   const { scores, sponsorSignals, comparable, realityCount, hypeCount } = metricsFor(evidence, excerpts, sourceStatus);
+  const realityBasis = realityCount ? realityCount + " review and community excerpts" : "the customer rating";
   const report: AuditReport = {
     id: randomUUID(), generatedAt: new Date().toISOString(), cached: false,
-    entityType: plan.entityType, entityName: evidence.amazon?.title || evidence.maps?.name || plan.entityName,
+    entityType: plan.entityType, entityName: evidence.flipkart?.title || evidence.myntra?.title || evidence.maps?.name || evidence.amazon?.title || plan.entityName,
     scores, sponsorSignals, sourceStatus, contradictions: [], redFlags: [], alternatives: [],
-    verdictLabel: comparable ? (scores.hypeGap >= 20 ? "OVERHYPED" :
+    verdictLabel: comparable ? (hypeCount > 0 && scores.hypeGap >= 20 ? "OVERHYPED" :
       scores.realityScore >= 65 && scores.hypeGap <= 0 ? "LEGIT HYPE" : "MIXED REALITY") : "INSUFFICIENT DATA",
-    verdictSummary: comparable ? "Compared " + hypeCount + " promotional-source excerpts with " + realityCount + " customer excerpts. Scores describe this sample."
+    verdictSummary: comparable ? (hypeCount ? "Compared " + hypeCount + " claim excerpts with " + realityBasis + "."
+      : "Based on " + realityCount + " review and community excerpts. No promotional claims appeared in this sample.")
       : "Too little evidence to compare promotional claims with customer experiences.",
     rawEvidence: { amazon: evidence.amazon?.reviews, maps: evidence.maps?.reviews, youtube: evidence.youtube?.videos,
+      flipkart: evidence.flipkart?.reviews, myntra: evidence.myntra?.reviews, x: evidence.x?.posts,
       reddit: evidence.reddit?.threads, aiOverview: evidence.aiOverview },
   };
-  if (evidence.amazon?.imageUrl && /^https?:\/\//i.test(evidence.amazon.imageUrl) && URL.canParse(evidence.amazon.imageUrl)) {
-    report.imageUrl = evidence.amazon.imageUrl;
+  const image = evidence.flipkart?.imageUrl ?? evidence.myntra?.imageUrl ?? evidence.amazon?.imageUrl;
+  if (image && /^https?:\/\//i.test(image) && URL.canParse(image)) {
+    report.imageUrl = image;
   }
   if (!excerpts.length) return report;
   const selected = modelExcerpts(excerpts);
   const draft = await jsonModel(synthesisSchema, [
     "Produce JSON {verdictLabel,verdictSummary,contradictions,redFlags,alternatives}. Use only the supplied excerpts.",
     "Use OVERHYPED, LEGIT HYPE, MIXED REALITY, or INSUFFICIENT DATA. Write a short qualitative summary without numbers, quotes, or URLs.",
+    "Reviews and ratings can support a verdict even when promotional evidence is scarce. Use OVERHYPED only for promotional claims contradicted by real experiences.",
     "contradictions: [{aspect,severity,hypeId,hypeQuote,realityId,realityQuote}]. Pair opposing claims on the same aspect.",
     "Copy quotes exactly, including punctuation. Severity is high, medium, or low.",
     "redFlags: [{phrase,reviewId}]. Give a short exact problem phrase repeated in multiple reviews from one source.",
@@ -65,7 +92,7 @@ export async function synthesize(plan: RouterPlan, evidence: AuditEvidence, fail
   const all = new Map(excerpts.map(item => [item.id, item]));
   const shown = new Map(selected.map(item => [item.id, item.text]));
   const qualitative = (text: string) => !/["“”\d]|https?:|www\.|[a-z]\.[a-z]{2,}\b/i.test(text);
-  if (comparable && qualitative(draft.verdictSummary)) {
+  if (comparable && draft.verdictLabel !== "INSUFFICIENT DATA" && (hypeCount > 0 || draft.verdictLabel !== "OVERHYPED") && qualitative(draft.verdictSummary)) {
     report.verdictLabel = draft.verdictLabel;
     report.verdictSummary = draft.verdictSummary;
   }
