@@ -259,7 +259,7 @@ describe("offline connectors", () => {
     expect(await fetchGoogleMapsData({ query: "Cafe", locationHint: "Pune" })).toMatchObject({
       dataId: "place", reviewCount: 34, reviews: [{ text: "Long wait.", author: "B", rating: 1 }],
     });
-  });
+  }); //something
 
   it("encodes the nested Lens URL and extracts matches", async () => {
     const image = "https://example.org/image?q=a&b=c";
