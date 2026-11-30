@@ -30,17 +30,17 @@ export function AuditReportView({ report, onAlternative }: { report: AuditReport
       {sponsorSignals.flaggedCreators.length > 0 && <small>{sponsorSignals.flaggedCreators.join(", ")}</small>}</div></aside>}
     <section className="comparisons"><h2>Claims under review</h2>
       {report.contradictions.length ? report.contradictions.map(item => <ContradictionCard key={item.id} item={item}/>)
-        : <p>No paired claim and review were available for this audit.</p>}
+        : <p>No paired claim and review were available. Try a product page or review video with visible claims.</p>}
     </section>
     <div className="followups"><section><h3>Recurring red flags</h3>
       {report.redFlags.length ? <ul>{report.redFlags.map((flag, i) => <li key={i}><Flag size={15}/>
         <div><b>{flag.label}</b><small>{flag.frequency} · {sourceNames[flag.source]}</small></div></li>)}</ul>
-        : <p>No recurring complaints were identified.</p>}</section>
+        : <p>No repeated complaint appeared in the sampled reviews.</p>}</section>
       <section><h3>{report.entityType === "PLACE" ? "Visit" : "Buy"} instead</h3>
         {report.alternatives.length ? report.alternatives.map((alt, i) => <div className="alternative" key={i}>
           <button type="button" title={"Audit " + alt.name} onClick={() => onAlternative(alt.name)}>{alt.name}<ArrowRight size={16}/></button>
           <p>{alt.reason}</p>{safeLink(alt.sourceUrl) && <a href={safeLink(alt.sourceUrl)} target="_blank" rel="noreferrer">Source <ArrowUpRight size={13}/></a>}
-        </div>) : <p>No alternatives were identified in the evidence.</p>}</section></div>
+        </div>) : <p>No alternatives appeared in the sampled listings or reviews.</p>}</section></div>
     <EvidenceDrawer report={report}/>
   </article>;
 }

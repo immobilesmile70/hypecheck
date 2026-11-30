@@ -11,8 +11,18 @@ function sponsorPhrases(content: string) {
   return phrases.filter(phrase => new RegExp("\\b" + phrase + "\\b").test(normalized));
 }
 
+function comments(value: unknown): NonNullable<Video["comments"]> {
+  return rows(value).flatMap(item => {
+    const quote = text(item.text);
+    if (!quote || quote.length < 20 || quote.length > 900) return [];
+    return [{ text: quote, author: text(row(item.channel).handle) ?? text(row(item.channel).name),
+      likes: number(item.likes), url: webUrl(item.link) }];
+  }).slice(0, 8);
+}
+
 async function transcript(video: Video): Promise<Video> {
-  const result = await scrapingdogGet<Record<string, unknown>>("/youtube/transcripts", { v: video.videoId });
+  const result = await scrapingdogGet<Record<string, unknown>>("/youtube/transcripts",
+    { v: video.videoId, country: "in", language: "en" });
   const chunks = rows(result.transcripts).flatMap(item => {
     const quote = text(item.text);
     const startSec = number(item.start);
@@ -24,10 +34,29 @@ async function transcript(video: Video): Promise<Video> {
     matchedPhrases: sponsorPhrases(content) };
 }
 
+/** Viewer comments are reality evidence when product reviews are thin. */
+async function videoComments(video: Video): Promise<Video> {
+  const result = await scrapingdogGet<Record<string, unknown>>("/youtube/comments",
+    { v: video.videoId, country: "in", language: "en" }, 7_000);
+  const sampled = comments(result.comments);
+  return sampled.length ? { ...video, comments: sampled } : video;
+}
+
+async function enrich(video: Video, withComments: boolean): Promise<Video> {
+  const [transcriptResult, commentResult] = await Promise.allSettled([
+    transcript(video),
+    withComments ? videoComments(video) : Promise.resolve(video),
+  ]);
+  const detailed = transcriptResult.status === "fulfilled" ? transcriptResult.value : video;
+  return commentResult.status === "fulfilled" ? { ...detailed, comments: commentResult.value.comments } : detailed;
+}
+
 export async function fetchYouTubeData({ query, videoId }: { query?: string; videoId?: string | null }): Promise<NormalizedYouTubeData> {
-  if (videoId) return { videos: [await transcript({ videoId, title: "", transcript: [], matchedPhrases: [] })] };
+  if (videoId) return { videos: [await enrich({ videoId, title: "", transcript: [], matchedPhrases: [] }, true)] };
   if (!query?.trim()) return { videos: [] };
-  const search = await scrapingdogGet<Record<string, unknown>>("/youtube/search", { search_query: query.trim() });
+  const search = await scrapingdogGet<Record<string, unknown>>("/youtube/search", {
+    search_query: query.trim(), country: "in", language: "en",
+  });
   const candidates = [...rows(search.video_results), ...rows(search.shorts_results).flatMap(group => rows(group.shorts))];
   const selected = new Map<string, Video>();
   for (const item of candidates) {
@@ -38,9 +67,11 @@ export async function fetchYouTubeData({ query, videoId }: { query?: string; vid
     const description = text(item.description);
     selected.set(id, { videoId: id, title: text(item.title) ?? "", creator: text(row(item.channel).name),
       description, transcript: [], matchedPhrases: sponsorPhrases(description ?? "") });
-    if (selected.size === 2) break;
+    if (selected.size === 3) break;
   }
   const videos = [...selected.values()];
-  const settled = await Promise.allSettled(videos.map(transcript));
+  // Two transcripts plus the leading video's comments keep credit use bounded while widening coverage.
+  const settled = await Promise.allSettled(videos.map((video, index) =>
+    index < 2 ? enrich(video, index === 0) : Promise.resolve(video)));
   return { videos: settled.map((result, index) => result.status === "fulfilled" ? result.value : videos[index]) };
 }

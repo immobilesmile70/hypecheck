@@ -1,4 +1,5 @@
 import type { AuditReport, SourceKey } from "@/types/audit";
+import { sampleTranscript } from "@/lib/transcript";
 import { safeLink, sourceNames } from "./auditDisplay";
 
 type Fields = Record<string, unknown>;
@@ -25,12 +26,24 @@ function videoCard(row: Fields): Card | undefined {
   const base = /^[\w-]{11}$/.test(videoId) ? "https://www.youtube.com/watch?v=" + videoId : undefined;
   const lines = records(row.transcript);
   if (text(row.quote)) lines.unshift({ text: row.quote, startSec: row.timestampSec });
-  const highlights = lines.filter(line => text(line.text)).slice(0, 3).map(line => {
-    const sec = typeof line.startSec === "number" && Number.isFinite(line.startSec) && line.startSec >= 0 ? Math.floor(line.startSec) : undefined;
-    return { text: text(line.text), time: sec === undefined ? undefined :
-      String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0"),
-      url: base && sec !== undefined ? base + "&t=" + sec + "s" : safeLink(text(row.url)) };
+  const segments = lines.flatMap(line => {
+    const quote = text(line.text);
+    const sec = typeof line.startSec === "number" && Number.isFinite(line.startSec) && line.startSec >= 0 ? line.startSec : undefined;
+    return quote && sec !== undefined ? [{ text: quote, startSec: sec }] : [];
   });
+  const sampled = sampleTranscript(segments, 3);
+  const highlights: Highlight[] = sampled.map(line => {
+    const sec = Math.floor(line.startSec);
+    return { text: line.text,
+      time: String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0"),
+      url: base ? base + "&t=" + sec + "s" : safeLink(text(row.url)) };
+  });
+  for (const comment of records(row.comments).slice(0, 2)) {
+    const quote = text(comment.text);
+    if (!quote) continue;
+    const author = text(comment.author);
+    highlights.push({ text: author ? author + ": " + quote : quote, url: safeLink(text(comment.url)) });
+  }
   const title = text(row.title);
   if (!title && !highlights.length && !text(row.description)) return;
   const sponsor = row.sponsoredSignal === true || (Array.isArray(row.matchedPhrases) && row.matchedPhrases.some(p => text(p)));

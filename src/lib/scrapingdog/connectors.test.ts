@@ -93,6 +93,24 @@ describe("offline connectors", () => {
     expect(mock).toHaveBeenCalledTimes(2);
   });
 
+  it("captures marketing features and keeps organic competitors as alternatives", async () => {
+    upstream(url => {
+      if (url.pathname === "/amazon/search") return { results: [
+        { asin: "B000000009", title: "Nova Earbuds", sponsored: false },
+        { asin: "B000000010", title: "Pine Wireless Earbuds", sponsored: false, rating: "4.5 out of 5 stars", reviews: "9,000" },
+        { asin: "B000000011", title: "Earbuds Case Cover", sponsored: false },
+        { asin: "B000000012", title: "Sponsored Buds", sponsored: true },
+      ] };
+      expect(url.pathname).toBe("/amazon/product");
+      return { title: "Nova Earbuds", feature_bullets: ["40 hour battery life", "Premium noise cancellation"],
+        about_this_item: [{ text: "Fast charging support" }], customer_reviews: [] };
+    });
+    const product = await fetchAmazonData({ query: "Nova Earbuds" });
+    expect(product.features).toEqual(["40 hour battery life", "Premium noise cancellation", "Fast charging support"]);
+    expect(product.alternatives).toEqual([{ name: "Pine Wireless Earbuds", url: "https://www.amazon.in/dp/B000000010",
+      rating: 4.5, totalRatings: 9000 }]);
+  });
+
   it.each(["failed", "sponsored only"])("falls back to Google when Amazon search is %s", async scenario => {
     const asin = scenario === "failed" ? "B000000005" : "B000000006";
     const mock = upstream(url => {
@@ -164,6 +182,23 @@ describe("offline connectors", () => {
       reviews: [{ text: "Comfortable straps", author: "Pat", rating: 4, verified: true, url: target }],
     });
     expect(mock).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps competing Flipkart search results as alternatives", async () => {
+    const target = "https://www.flipkart.com/nova-pack/p/xyz";
+    upstream(url => {
+      if (url.pathname === "/flipkart/search") return { results: [
+        { product_url: "/nova-pack/p/xyz", title: "Nova Pack" },
+        { product_url: "/pine-pack/p/def", title: "Pine Pack", rating: "4.6", rating_count: "2,400", price: 799 },
+        { product_url: "/nova-pack/p/xyz", title: "Nova Pack" },
+      ] };
+      expect(url.pathname).toBe("/flipkart/product");
+      return { product_results: { title: "Nova Pack" } };
+    });
+    const data = await fetchFlipkartData({ query: "Nova Pack" });
+    expect(data.url).toBe(target);
+    expect(data.alternatives).toEqual([{ name: "Pine Pack", url: "https://www.flipkart.com/pine-pack/p/def",
+      rating: 4.6, totalRatings: 2400, price: "799" }]);
   });
 
   it("fetches a direct Flipkart listing in one request", async () => {
@@ -261,6 +296,21 @@ describe("offline connectors", () => {
     });
   });
 
+  it("offers better-rated nearby places as alternatives and excludes the audited place", async () => {
+    upstream(url => {
+      if (url.pathname === "/google_maps") return { search_results: [
+        { data_id: "place", title: "Cafe", rating: 4.1, reviews: 34 },
+        { data_id: "alt1", title: "Pine Cafe", rating: 4.6, reviews: 1200 },
+        { data_id: "alt2", title: "Low Cafe", rating: 3.2, reviews: 50 },
+        { data_id: "alt3", title: "Cafe", rating: 4.9, reviews: 10 },
+      ] };
+      return { reviews_results: [] };
+    });
+    const data = await fetchGoogleMapsData({ query: "Cafe" });
+    expect(data.alternatives).toEqual([{ name: "Pine Cafe",
+      url: "https://www.google.com/maps/search/?api=1&query=Pine%20Cafe", rating: 4.6, totalRatings: 1200 }]);
+  });
+
   it("encodes the nested Lens URL and extracts matches", async () => {
     const image = "https://example.org/image?q=a&b=c";
     upstream(url => {
@@ -300,12 +350,14 @@ describe("offline connectors", () => {
       return { transcripts: [{ start: 0, text: "Use my" }, { start: 1.25, text: "code today." }] };
     });
     const { videos } = await fetchYouTubeData({ query: "demo review" });
-    expect(mock).toHaveBeenCalledTimes(3);
+    // search + two transcripts + viewer comments for the leading video.
+    expect(mock).toHaveBeenCalledTimes(4);
     expect(videos[0]).toMatchObject({ creator: "Alex", matchedPhrases: ["use my code"] });
     expect(videos[0].transcript[1].startSec).toBe(1.25);
     expect(videos[1]).toMatchObject({ transcript: [], matchedPhrases: ["paid promotion"] });
+    // The direct-video call reuses the cached transcript and comments.
     await fetchYouTubeData({ videoId: "aaaaaaaaaaa" });
-    expect(mock).toHaveBeenCalledTimes(3);
+    expect(mock).toHaveBeenCalledTimes(4);
   });
   it("falls back to the inline Google overview and caches it alongside Reddit", async () => {
     const mock = upstream(url => {

@@ -1,4 +1,4 @@
-import type { NormalizedFlipkartData } from "@/types/audit";
+import type { NormalizedAlternative, NormalizedFlipkartData } from "@/types/audit";
 import { number, row, rows, text, webUrl } from "./fields";
 
 type Item = Record<string, unknown>;
@@ -106,6 +106,33 @@ export function bestListing(response: Item, domain: string, query?: string): { u
 
 export function firstListing(response: Item, domain: string, query?: string) {
   return bestListing(response, domain, query)?.url;
+}
+
+/** Keep the other matching organic listings so the report can offer a real alternative. */
+export function listingAlternatives(response: Item, domain: string, query?: string, excludeUrl?: string): NormalizedAlternative[] {
+  const data = { ...response, ...row(response.result) };
+  const items = [data.results, data.search_results, data.products].flatMap(rows);
+  const alternatives: NormalizedAlternative[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    let url: string | undefined;
+    for (const link of [item.product_url, item.link, item.url, item.landingPageUrl]) {
+      url = listingUrl(link, domain);
+      if (url) break;
+    }
+    if (!url || url === excludeUrl || isAdListing(item, url)) continue;
+    const title = itemTitle(item).trim();
+    if (!title || title.split(/\s+/).length < 2 || seen.has(url)) continue;
+    // Competing listings rarely repeat every query word, so only reject obvious merch/accessory mismatches.
+    if (query && isMismatchedMerch(title, query)) continue;
+    seen.add(url);
+    alternatives.push({ name: title, url,
+      rating: number(item.rating) ?? number(item.averageRating),
+      totalRatings: number(item.rating_count) ?? number(item.reviews_count) ?? number(item.totalRatings) ?? number(item.reviews),
+      price: simpleValue(item.price) ?? simpleValue(item.offer_price) ?? simpleValue(item.discounted_price) });
+  }
+  return alternatives.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0)
+    || (b.totalRatings ?? 0) - (a.totalRatings ?? 0)).slice(0, 4);
 }
 
 function simpleValue(value: unknown) {

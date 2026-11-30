@@ -12,7 +12,8 @@ export function ContradictionCard({ item }: { item: ContradictionItem }) {
   const time = Math.floor(claim.timestampSec ?? 0);
   const stamp = [Math.floor(time / 60), time % 60].map(v => String(v).padStart(2, "0")).join(":");
   const video = claim.videoId && /^[\w-]{11}$/.test(claim.videoId) && claim.timestampSec !== undefined ? claim.videoId : null;
-  const claimSource = { youtube: sourceNames.youtube, social: "Social", ai_overview: sourceNames.google_ai_overview, x: sourceNames.x }[claim.source];
+  const claimSource = { youtube: sourceNames.youtube, social: "Social", ai_overview: sourceNames.google_ai_overview,
+    x: sourceNames.x, listing: "Product listing" }[claim.source];
   return <article className="comparison">
     <header><h3>{item.aspect}</h3><span className={"tag severity-" + item.severity}>{item.severity} severity</span></header>
     <div className="split"><section><h4>The hype</h4><blockquote>“{claim.quote}”</blockquote>

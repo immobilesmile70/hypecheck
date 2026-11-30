@@ -5,7 +5,7 @@ import { number } from "./fields";
 type Params = Record<string, string | number | boolean | undefined>;
 type Endpoint = "/account" | "/amazon/search" | "/amazon/product" | "/google_maps" | "/google_maps/reviews"
   | "/flipkart/search" | "/flipkart/product" | "/myntra/search" | "/myntra/product" | "/x/post"
-  | "/google" | "/google/ai_mode" | "/google_lens" | "/youtube/search" | "/youtube/transcripts"
+  | "/google" | "/google/ai_mode" | "/google_lens" | "/youtube/search" | "/youtube/transcripts" | "/youtube/comments"
   | "/swiggy/instamart/search";
 
 /** A single deadline covers the fetch, response body, backoff, and any retry. */

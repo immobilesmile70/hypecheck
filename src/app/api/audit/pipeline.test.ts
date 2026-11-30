@@ -271,7 +271,7 @@ describe("live ingest and streaming", () => {
     expect(events).toContainEqual(expect.objectContaining({ type: "stage", source: "swiggy_instamart", status: "done",
       detail: expect.stringContaining("Out of stock") }));
     expect(events.at(-1)).toMatchObject({ type: "result", report: { entityType: "PRODUCT",
-      scores: { realityScore: 63 }, sourceStatus: { amazon: { status: "ok", count: 1 },
+      scores: { realityScore: 70 }, sourceStatus: { amazon: { status: "ok", count: 1 },
         swiggy_instamart: { status: "ok", count: 1 } },
       rawEvidence: { amazon: [{ ...review, url: amazonListing.url }], amazonListing, instamart: [instamart] } } });
     expect(fetch).not.toHaveBeenCalled();
@@ -362,9 +362,32 @@ describe("routing and synthesis", () => {
       x: { posts: [{ tweetId: "12", text: "Still wearing mine.", url: "https://x.com/a/status/12", matchedPhrases: [] }] },
     };
     const report = AuditReportSchema.parse(await synthesize(plan, evidence));
-    expect(report).toMatchObject({ verdictLabel: "LEGIT HYPE", scores: { realityScore: 85, hypeScore: 40 },
+    expect(report).toMatchObject({ verdictLabel: "LEGIT HYPE", scores: { realityScore: 82, hypeScore: 0 },
       sponsorSignals: { detected: false } });
     expect(report.verdictSummary).toContain("4 review and community excerpts");
+  });
+
+  it("fills claims, red flags and alternatives from evidence when no model is available", async () => {
+    const plan = await routeAudit({ query: "Trail Earbuds", evidence: {} });
+    const evidence: AuditEvidence = {
+      amazon: {
+        asin: "B000000001", title: "Trail Earbuds", brand: "Trail", averageRating: 3.6, totalRatings: 1200,
+        url: "https://www.amazon.in/dp/B000000001",
+        features: ["40 hour battery life with fast charging", "Premium noise cancellation for calls"],
+        reviews: [
+          { text: "Battery drains within two hours and the charging case broke.", rating: 1 },
+          { text: "Noise cancellation is weak and the battery drains fast.", rating: 2 },
+        ],
+        defectSnippets: ["battery drains"],
+        alternatives: [{ name: "Pine Audio Buds", url: "https://www.amazon.in/dp/B000000002", rating: 4.5, totalRatings: 9000 }],
+      },
+    };
+    const report = AuditReportSchema.parse(await synthesize(plan, evidence));
+    expect(report.contradictions).toContainEqual(expect.objectContaining({ aspect: "Battery life",
+      hypeClaim: expect.objectContaining({ source: "listing" }) }));
+    expect(report.redFlags).toContainEqual(expect.objectContaining({ label: "Battery drains", source: "amazon" }));
+    expect(report.alternatives).toEqual([{ name: "Pine Audio Buds", reason: "Rated 4.5/5 across 9,000 ratings.",
+      sourceUrl: "https://www.amazon.in/dp/B000000002" }]);
   });
 
   it("routes phone queries like iPhone 15 to electronics marketplaces and excludes Myntra and Instamart", async () => {

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { matchesProductQuery } from "@/lib/scrapingdog/marketplace";
 import { AuditReportSchema, type AuditEvidence, type AuditReport, type RouterPlan, type SourceKey } from "@/types/audit";
 import { excerptsFrom, instamartListing, metricsFor, modelExcerpts } from "./evidence";
+import { deterministicAlternatives, deterministicContradictions, deterministicRedFlags } from "./fallbacks";
 import { jsonModel } from "./jsonModel";
 
 const id = z.string().min(1).max(64);
@@ -110,7 +111,8 @@ export async function synthesize(plan: RouterPlan, evidence: AuditEvidence, fail
     entityType: plan.entityType, entityName,
     scores, sponsorSignals, sourceStatus, contradictions: [], redFlags: [], alternatives: [],
     verdictLabel: comparable ? (hypeCount > 0 && scores.hypeGap >= 20 ? "OVERHYPED" :
-      scores.realityScore >= 65 && scores.hypeGap <= 0 ? "LEGIT HYPE" : "MIXED REALITY") : "INSUFFICIENT DATA",
+      // A mediocre listing (below roughly 3.9/5) should not read as legitimate hype.
+      scores.realityScore >= 72 && scores.hypeGap <= 0 ? "LEGIT HYPE" : "MIXED REALITY") : "INSUFFICIENT DATA",
     verdictSummary: comparable ? (hypeCount ? "Compared " + hypeCount + " claim excerpts with " + realityBasis + "."
       : "Based on " + realityCount + " review and community excerpts. No promotional claims appeared in this sample.")
       : "Too little evidence to compare promotional claims with customer experiences.",
@@ -129,23 +131,34 @@ export async function synthesize(plan: RouterPlan, evidence: AuditEvidence, fail
   if (image && /^https?:\/\//i.test(image) && URL.canParse(image)) {
     report.imageUrl = image;
   }
-  if (!excerpts.length) return report;
+  if (!excerpts.length) {
+    report.contradictions = deterministicContradictions(excerpts, evidence);
+    report.redFlags = deterministicRedFlags(excerpts, evidence);
+    report.alternatives = deterministicAlternatives(excerpts, evidence, plan);
+    return report;
+  }
   const selected = modelExcerpts(excerpts);
   const draft = await jsonModel(synthesisSchema, [
     "Produce JSON {verdictLabel,verdictSummary,contradictions,redFlags,alternatives}. Use only the supplied excerpts.",
     "Use OVERHYPED, LEGIT HYPE, MIXED REALITY, or INSUFFICIENT DATA. Write a short qualitative summary without numbers, quotes, or URLs.",
     "Reviews and ratings can support a verdict even when promotional evidence is scarce. Use OVERHYPED only for promotional claims contradicted by real experiences.",
+    "Listing claims come from product marketing copy and are valid hype evidence. Reviews, viewer comments, and Reddit threads are reality evidence.",
     "Instamart listing fields, when supplied, describe price, stock and aggregate ratings at collection time. Do not present them as customer quotes.",
-    "contradictions: [{aspect,severity,hypeId,hypeQuote,realityId,realityQuote}]. Pair opposing claims on the same aspect.",
+    "contradictions: [{aspect,severity,hypeId,hypeQuote,realityId,realityQuote}]. Pair opposing claims on the same aspect. Prefer a critical review that names the same feature as the claim.",
     "Copy quotes exactly, including punctuation. Severity is high, medium, or low.",
-    "redFlags: [{phrase,reviewId}]. Give a short exact problem phrase repeated in multiple reviews from one source.",
+    "redFlags: [{phrase,reviewId}]. Give a short exact problem phrase repeated in multiple reviews from one source, or the dominant complaint aspect when no phrase repeats.",
     "alternatives: [{name,reviewId,recommendation}]. Copy the exact sentence explicitly recommending that named alternative.",
     "Use empty arrays where unsupported. Never supply URLs, timestamps, counts, or identifiers other than the supplied excerpt IDs.",
   ].join(" "), { entity: plan.entityName, scores, excerpts: selected,
     instamartListing: instamart && { title: instamart.title?.slice(0, 120), price: instamart.price?.slice(0, 40),
       inStock: instamart.inStock, averageRating: instamart.averageRating, totalRatings: instamart.totalRatings },
   }, signal, 12_000);
-  if (!draft) return report;
+  if (!draft) {
+    report.contradictions = deterministicContradictions(excerpts, evidence);
+    report.redFlags = deterministicRedFlags(excerpts, evidence);
+    report.alternatives = deterministicAlternatives(excerpts, evidence, plan);
+    return report;
+  }
 
   const all = new Map(excerpts.map(item => [item.id, item]));
   const shown = new Map(selected.map(item => [item.id, item.text]));
@@ -183,5 +196,8 @@ export async function synthesize(plan: RouterPlan, evidence: AuditEvidence, fail
       && !/^\s+(?:instead|is (?:better|worth (?:buying|visiting)))\b/i.test(after)) continue;
     report.alternatives.push({ name, reason: recommendation, sourceUrl: review.review.url });
   }
+  if (!report.contradictions.length) report.contradictions = deterministicContradictions(excerpts, evidence);
+  if (!report.redFlags.length) report.redFlags = deterministicRedFlags(excerpts, evidence);
+  if (!report.alternatives.length) report.alternatives = deterministicAlternatives(excerpts, evidence, plan);
   return report;
 }

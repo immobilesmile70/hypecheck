@@ -1,6 +1,7 @@
 import { getPresetById } from "@presets";
 import { identifyImage } from "@/lib/ai/vision";
 import { fetchGoogleLens, fetchXData, fetchYouTubeData } from "@/lib/scrapingdog";
+import { transcriptContext } from "@/lib/transcript";
 import type { AuditEvidence, AuditReport, AuditRequest, EntityType, NormalizedYouTubeData } from "@/types/audit";
 import { within } from "./deadline";
 import { BlockedPageError, checkPageUrl, headLimit, readPublicPage } from "./publicPage";
@@ -168,7 +169,7 @@ async function screenshot(imageUrl: string, query: string, signal: AbortSignal):
 }
 
 async function youtubeInput(videoId: string, signal: AbortSignal): Promise<IngestResult> {
-  const youtube = await within(fetchYouTubeData({ videoId }), 10_000, signal).catch(() => undefined);
+  const youtube = await within(fetchYouTubeData({ videoId }), 15_000, signal).catch(() => undefined);
   let video = youtube?.videos.find(v => v.videoId === videoId);
   if (!video?.title) {
     const endpoint = new URL("https://www.youtube.com/oembed");
@@ -180,11 +181,11 @@ async function youtubeInput(videoId: string, signal: AbortSignal): Promise<Inges
         const info = await response.json();
         if (typeof info.title === "string" && info.title.trim())
           video = { ...video, videoId, title: info.title.trim(), creator: video?.creator ?? info.author_name,
-            transcript: video?.transcript ?? [], matchedPhrases: video?.matchedPhrases ?? [] };
+            transcript: video?.transcript ?? [], comments: video?.comments, matchedPhrases: video?.matchedPhrases ?? [] };
       } else await response.body?.cancel();
     } catch { signal.throwIfAborted(); }
   }
-  const context = [video?.title, video?.description, video?.transcript.slice(0, 30).map(v => v.text).join(" ")]
+  const context = [video?.title, video?.description, video && transcriptContext(video.transcript, 2200)]
     .filter(Boolean).join("\n").slice(0, 3500);
   if (!video || !context) return enterName("The video metadata and captions were unavailable. Enter the product or place name.");
   const evidence: NormalizedYouTubeData = { videos: [video] };

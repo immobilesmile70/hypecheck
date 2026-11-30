@@ -42,7 +42,7 @@ export type RouterPlan = z.infer<typeof RouterPlanSchema>;
 
 const realityQuoteSchema = z.object({
   text: z.string(),
-  source: z.enum(["amazon", "flipkart", "myntra", "swiggy_instamart", "google_maps", "reddit", "x"]),
+  source: z.enum(["amazon", "flipkart", "myntra", "swiggy_instamart", "google_maps", "reddit", "x", "youtube"]),
   rating: z.number().optional(),
   verified: z.boolean().optional(),
   url: z.url().optional(),
@@ -55,7 +55,7 @@ export const ContradictionItemSchema = z.object({
   severity: z.enum(["high", "medium", "low"]),
   hypeClaim: z.object({
     quote: z.string(),
-    source: z.enum(["youtube", "ai_overview", "social", "x"]),
+    source: z.enum(["youtube", "ai_overview", "social", "x", "listing"]),
     author: z.string().optional(),
     url: z.url().optional(),
     videoId: z.string().optional(),
@@ -126,6 +126,15 @@ export type AuditStreamEvent = z.infer<typeof AuditStreamEventSchema>;
 
 /** Server-side connector outputs. Missing source metadata stays absent. */
 type Review = Omit<z.infer<typeof realityQuoteSchema>, "source">;
+/** A nearby or competing option collected alongside the audited subject. */
+export interface NormalizedAlternative {
+  name: string;
+  url?: string;
+  rating?: number;
+  totalRatings?: number;
+  price?: string;
+  reason?: string;
+}
 export interface NormalizedFlipkartData {
   url: string | null;
   title?: string;
@@ -135,6 +144,7 @@ export interface NormalizedFlipkartData {
   averageRating?: number;
   totalRatings?: number;
   reviews: Review[];
+  alternatives?: NormalizedAlternative[];
   specifications?: Record<string, string>;
 }
 export type NormalizedMyntraData = NormalizedFlipkartData;
@@ -156,6 +166,8 @@ export interface NormalizedAmazonData {
   totalRatings?: number;
   reviews: Review[];
   defectSnippets: string[];
+  features?: string[];
+  alternatives?: NormalizedAlternative[];
 }
 export interface NormalizedInstamartData {
   spinId: string | null;
@@ -179,11 +191,13 @@ export interface NormalizedMapsData {
   rating?: number;
   reviewCount?: number;
   reviews: Review[];
+  alternatives?: NormalizedAlternative[];
 }
 export interface NormalizedYouTubeData {
   videos: Array<{
     videoId: string; title: string; creator?: string; description?: string;
     transcript: Array<{ text: string; startSec: number }>;
+    comments?: Array<{ text: string; author?: string; likes?: number; url?: string }>;
     matchedPhrases: string[];
   }>;
 }
