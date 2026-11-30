@@ -1,0 +1,32 @@
+{
+  "id": "sample-product",
+  "entityName": "Sample wireless earbuds",
+  "entityType": "PRODUCT",
+  "cached": true,
+  "generatedAt": "2026-11-30T00:00:00Z",
+  "verdictLabel": "MIXED REALITY",
+  "verdictSummary": "In this fictional example, a listener gets four hours of playback from earbuds advertised for eight.",
+  "scores": { "hypeScore": 80, "realityScore": 55, "hypeGap": 25, "confidence": 40 },
+  "sponsorSignals": { "detected": false, "matchedPhrases": [], "flaggedCreators": [] },
+  "contradictions": [{
+    "id": "playback",
+    "aspect": "Battery life",
+    "severity": "medium",
+    "hypeClaim": { "quote": "Eight hours on a charge.", "source": "social" },
+    "realityCheck": {
+      "summary": "The sample review describes half the advertised playback time.",
+      "quotes": [{ "text": "Mine lasted four hours.", "source": "amazon" }]
+    }
+  }],
+  "redFlags": [],
+  "alternatives": [],
+  "sourceStatus": {
+    "google_lens": { "status": "skipped", "count": 0 },
+    "amazon": { "status": "cached", "count": 1, "note": "Fictional sample review." },
+    "google_maps": { "status": "skipped", "count": 0 },
+    "youtube": { "status": "skipped", "count": 0 },
+    "google_reddit": { "status": "skipped", "count": 0 },
+    "google_ai_overview": { "status": "skipped", "count": 0 }
+  },
+  "rawEvidence": { "amazon": [{ "text": "Mine lasted four hours." }] }
+}

@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  background: #141816;
+  color: #f2f3ed;
+  font-family: "Inter", system-ui, sans-serif;
+}
+
+button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
