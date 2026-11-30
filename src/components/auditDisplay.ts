@@ -7,10 +7,20 @@ export const sourceNames: Record<SourceKey, string> = {
 };
 
 export const demos = [
-  { id: "viral-skincare-serum", title: "Skincare serum", kind: "Product" },
+  { id: "fine-oats", title: "Oats", kind: "Product" },
   { id: "viral-budget-earbuds", title: "Budget earbuds", kind: "Product" },
   { id: "viral-aesthetic-cafe", title: "Aesthetic café", kind: "Place" },
 ] as const;
+
+export interface FeaturedPreview {
+  title: string;
+  hype: number;
+  reality: number;
+  gap: number;
+  claim: string;
+  author?: string;
+  reviews: { text: string; rating?: number; source: string }[];
+}
 
 export function describeInput(value: string) {
   const text = value.trim();

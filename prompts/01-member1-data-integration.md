@@ -42,7 +42,7 @@ Implement clean, normalized modules matching the exact types in `src/types/audit
 
 ### 4. High-Impact Demo Presets (`data/presets/*`)
 Create 3 rich, realistic, schema-valid `AuditReport` JSON presets (and expose `getPresetById`, `listPresets` in `data/presets/index.ts`):
-1. `viral-skincare-serum` (Product — Instagram-hyped skincare/beauty product with sponsor cues, clickable YouTube timestamps, critical Amazon reviews, and Reddit alternatives).
+1. `fine-oats` (Product — social-media-hyped oats with sponsor cues, a linked YouTube recipe chapter, illustrative Amazon and Flipkart reviews, and a Reddit alternative).
 2. `viral-budget-earbuds` (Product — heavily promoted budget tech gadget exposing battery/mic defects).
 3. `viral-aesthetic-cafe` (Place — Instagram-famous cafe/restaurant exposing overpriced menu, long queues, and 1-star Google Maps reality).
 

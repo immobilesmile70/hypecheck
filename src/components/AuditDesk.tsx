@@ -1,19 +1,17 @@
-/// <reference types="next/image-types/global" />
 "use client";
 
-import Image from "next/image";
-import { ArrowLeft, ArrowUpRight, BookOpen, Focus, ScanEye, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, BookOpen, ScanEye, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useAuditStream } from "@/hooks/useAuditStream";
 import { AuditReportView } from "./AuditReportView";
 import { AuditSearch } from "./AuditSearch";
 import { PipelineStepper } from "./PipelineStepper";
 import { SmartOmnibox } from "./SmartOmnibox";
-import { demos } from "./auditDisplay";
-import { LandingWalkthrough, type SerumPreview } from "./LandingWalkthrough";
-import serumImage from "./assets/serum-study.webp";
+import { demos, type FeaturedPreview } from "./auditDisplay";
+import { LandingWalkthrough } from "./LandingWalkthrough";
+import { HeroRevealCard } from "./HeroRevealCard";
 
-export function AuditDesk({ preview }: { preview: SerumPreview }) {
+export function AuditDesk({ preview }: { preview: FeaturedPreview }) {
   const audit = useAuditStream();
   const [query, setQuery] = useState("");
   const [inputKey, setInputKey] = useState(0);
@@ -35,6 +33,9 @@ export function AuditDesk({ preview }: { preview: SerumPreview }) {
     audit.reset();
     prepare("");
     requestAnimationFrame(() => document.getElementById("audit-query")?.focus({ preventScroll: true }));
+  }
+  function openFeatured() {
+    runDemo(demos[0].id, demos[0].title);
   }
   function scrollToDesk() {
     method.current?.close();
@@ -59,18 +60,12 @@ export function AuditDesk({ preview }: { preview: SerumPreview }) {
               : <div className="workspace-head"><h1>Audit desk</h1><button type="button" className="quiet" onClick={newAudit}><ArrowLeft size={15}/> New audit</button></div>}
             {input}
           </section>
-          {idle && <button type="button" className="featured" aria-label="Open featured skincare serum demo"
-            onClick={() => runDemo(demos[0].id, demos[0].title)}>
-            <span className="feature-image">
-              <Image src={serumImage} alt="A fine oats product in a packaging" fill priority sizes="(max-width: 760px) 100vw, 40vw"/>
-              <span className="feature-label"><Focus size={14}/> Featured demo</span>
-              <span className="photo-scores"><span>Hype <b>{preview.hype}</b></span><span>Reality <b>{preview.reality}</b></span></span>
-            </span>
-            <span className="feature-caption"><span><small>Product investigation</small><strong>Oats</strong></span>
-              <span className="open-icon"><ArrowUpRight size={22}/></span></span>
-          </button>}
+          {idle && <HeroRevealCard preview={preview} onOpen={openFeatured}/>}
         </div>
-        {idle ? <LandingWalkthrough preview={preview} onOpen={() => runDemo(demos[0].id, demos[0].title)}/>
+        {idle ? <>
+          <a className="explore-link" href="#influencer-check">Scroll to explore <ArrowDown size={15}/></a>
+          <LandingWalkthrough preview={preview} onOpen={openFeatured}/>
+        </>
        : <>
         <div role="status" className="sr-only">{audit.status === "complete" ? "Audit complete. The reality audit report is ready." : audit.status}</div>
         {sampleNotice && <p className="sample-notice">{sampleNotice}</p>}

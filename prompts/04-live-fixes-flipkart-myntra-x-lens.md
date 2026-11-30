@@ -28,7 +28,7 @@ Read `AGENTS.md`, `src/types/audit.ts`, `src/lib/ingest/normalizeInput.ts`, `src
 ## Required Changes
 
 ### 1. Shared Wire Contract (`src/types/audit.ts`)
-Keep existing presets (`sample-product.json`, `viral-skincare-serum.json`, `viral-budget-earbuds.json`, `viral-aesthetic-cafe.json`) 100% valid while extending the contract:
+Keep existing presets (`sample-product.json`, `fine-oats.json`, `viral-budget-earbuds.json`, `viral-aesthetic-cafe.json`) 100% valid while extending the contract:
 - Extend `SourceKeySchema` to include `"flipkart"`, `"myntra"`, and `"x"` (alongside `"google_lens"`, `"amazon"`, `"google_maps"`, `"youtube"`, `"google_reddit"`, `"google_ai_overview"`).
 - Extend `RouterPlanSchema`:
   - Add optional/nullable `flipkartUrl: z.string().nullable().optional()`, `myntraUrl: z.string().nullable().optional()`, `tweetId: z.string().nullable().optional()` (or carry them cleanly in `RouterPlan` so `collect.ts` passes direct URLs/IDs straight to connectors without extra search calls).

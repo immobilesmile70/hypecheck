@@ -420,7 +420,8 @@ describe("offline connectors", () => {
   it("validates each registered demo with live scraping disabled", () => {
     vi.stubEnv("ENABLE_LIVE_SCRAPING", "false");
     const ids = listPresets().map(preset => preset.id);
-    expect(ids.toSorted()).toEqual(["sample-product", "viral-aesthetic-cafe", "viral-budget-earbuds", "viral-skincare-serum"]);
+    expect(ids.toSorted()).toEqual(["fine-oats", "sample-product", "viral-aesthetic-cafe", "viral-budget-earbuds"]);
+    expect(getPresetById("viral-skincare-serum")).toBe(getPresetById("fine-oats"));
     for (const id of ids) {
       const report = AuditReportSchema.parse(getPresetById(id));
       expect(report.cached).toBe(true);
