@@ -40,6 +40,7 @@ export function LandingWalkthrough({ preview, onOpen }: { preview: SerumPreview;
         <span className="tag">{group.name}</span><h3>{group.purpose}</h3>
         <ul>{group.sources.map(source => <li key={source}>{source}</li>)}</ul>
       </div>)}</div>
+      <p className="verdict-context">Collected via Scrapingdog APIs and synthesized by OpenRouter.</p>
     </section>
     <section className="excerpt" data-reveal><header><h2>Inside the serum audit</h2><span className="tag">Saved demo</span></header>
       <div className="excerpt-grid"><figure><figcaption>Creator claim</figcaption><blockquote>“{preview.claim}”</blockquote><small>{preview.author}</small></figure>
