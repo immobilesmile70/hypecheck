@@ -3,6 +3,7 @@ import Image from "next/image";
 import type { AuditReport } from "@/types/audit";
 import { ContradictionCard } from "./ContradictionCard";
 import { EvidenceDrawer } from "./EvidenceDrawer";
+import { RealityScore } from "./RealityScore";
 import { safeLink, sourceNames } from "./auditDisplay";
 
 const meanings = {
@@ -13,21 +14,16 @@ const meanings = {
 };
 
 export function AuditReportView({ report, onAlternative }: { report: AuditReport; onAlternative: (name: string) => void }) {
-  const { scores, sponsorSignals } = report;
+  const { sponsorSignals } = report;
   const thumbnail = safeLink(report.imageUrl);
   return <article className="report" aria-label="Reality audit report">
     <header className="verdict">
+      <RealityScore report={report}/>
       <div><div className="api-list"><span className="tag">{report.entityType}</span><span className="tag">{report.cached ? "Cached report" : "Live report"}</span></div>
         <div className="subject">{thumbnail && <Image src={thumbnail} alt="" width={52} height={52} unoptimized/>}<h2>{report.entityName}</h2></div>
         <strong className="verdict-stamp">{report.verdictLabel}</strong>
-        <div className="verdict-context"><span className="tag">Confidence {scores.confidence}%</span>{meanings[report.verdictLabel]}</div>
+        <div className="verdict-context">{meanings[report.verdictLabel]}</div>
         <p>{report.verdictSummary}</p></div>
-      <div className="scores"><div className={"gap" + (scores.hypeGap > 0 ? " positive" : "")}><span>Hype gap<small>Hype minus reality</small></span>
-        <strong>{scores.hypeGap > 0 ? "+" : ""}{scores.hypeGap} <small>pts</small></strong></div>
-        <div className="meters">{[["Promotional intensity", scores.hypeScore], [report.entityType === "PLACE" ? "Visitor experience" : "Buyer experience", scores.realityScore]].map(([label, score]) =>
-          <div className="meter" key={label}><span>{label}</span><b>{score}<small>/100</small></b>
-            <meter aria-label={String(label)} min={0} max={100} value={Number(score)}/></div>)}</div>
-      </div>
     </header>
     {sponsorSignals.detected && <aside className="sponsor"><Megaphone size={18}/><div><strong>Sponsor signals detected</strong>
       {sponsorSignals.matchedPhrases.length > 0 && <p>{sponsorSignals.matchedPhrases.map(v => "“" + v + "”").join(", ")}</p>}
