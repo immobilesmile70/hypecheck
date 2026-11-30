@@ -5,18 +5,26 @@ import { ChevronDown } from "lucide-react";
 import type { AuditReport, SourceKey } from "@/types/audit";
 import { sourceNames } from "./auditDisplay";
 
-const tabs = [
-  ["amazon", "Amazon"], ["maps", "Maps"], ["youtube", "YouTube"], ["reddit", "Reddit"], ["aiOverview", "AI Overview"],
+const evidenceTabs = [
+  ["flipkart", "Flipkart"], ["myntra", "Myntra"], ["maps", "Maps"], ["youtube", "YouTube"],
+  ["x", "X"], ["reddit", "Reddit"], ["aiOverview", "AI Overview"], ["amazon", "Amazon"],
 ] as const;
 
 export function EvidenceDrawer({ report }: { report: AuditReport }) {
-  const [selected, select] = useState(() => Math.max(0, tabs.findIndex(([key]) => report.rawEvidence[key] != null)));
+  const hasAmazon = Boolean(report.rawEvidence.amazon?.length);
+  const tabs = evidenceTabs.filter(([key]) => key !== "amazon" || hasAmazon);
+  const [selected, select] = useState(() => Math.max(0, tabs.findIndex(([key]) => {
+    const records = report.rawEvidence[key];
+    return Array.isArray(records) ? records.length > 0 : records != null;
+  })));
   const id = useId();
   const [key, label] = tabs[selected];
   const raw = report.rawEvidence[key];
   return <section className="evidence"><h3>Source health</h3>
     <ul className="health-grid">{(Object.keys(sourceNames) as SourceKey[]).map(source => {
-      const { status, count, note } = report.sourceStatus[source];
+      const health = report.sourceStatus[source];
+      if (!health || (source === "amazon" && health.status === "skipped" && !hasAmazon)) return null;
+      const { status, count, note } = health;
       return <li key={source}><div><b>{sourceNames[source]}</b><span className={"tag health-" + status}>{status}</span></div>
         <small>{count} {count === 1 ? "record" : "records"}{note && " · " + note}</small></li>;
     })}</ul>

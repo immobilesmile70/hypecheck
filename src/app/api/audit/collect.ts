@@ -1,6 +1,6 @@
-import { sourceCounts } from "@/lib/ai/synthesize";
+import { sourceStatuses } from "@/lib/ai/synthesize";
 import { within } from "@/lib/ingest/deadline";
-import { fetchAmazonData, fetchGoogleMapsData, fetchGoogleRedditAndOverview, fetchYouTubeData } from "@/lib/scrapingdog";
+import { fetchFlipkartData, fetchMyntraData, fetchXData, fetchGoogleMapsData, fetchGoogleRedditAndOverview, fetchYouTubeData } from "@/lib/scrapingdog";
 import type { AuditEvidence, AuditStreamEvent, RouterPlan, SourceKey } from "@/types/audit";
 
 export async function collect(plan: RouterPlan, seed: AuditEvidence, deadline: number, signal: AbortSignal,
@@ -15,13 +15,15 @@ export async function collect(plan: RouterPlan, seed: AuditEvidence, deadline: n
       signal.throwIfAborted();
       for (const source of sources) emit({ type: "stage", stage: source, source, status: "running", detail: "Collecting evidence." });
       try {
-        const partial = await within(fetchEvidence(), deadline - Date.now(), signal);
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) throw new Error("Collection deadline reached.");
+        const partial = await within(fetchEvidence(), remaining, signal);
         Object.assign(evidence, partial);
-        const counts = sourceCounts(partial);
+        const statuses = sourceStatuses(partial);
         for (const source of sources) {
-          const count = counts[source];
-          emit({ type: "stage", stage: source, source, status: count === undefined ? "skipped" : "done",
-            detail: count === undefined ? "No source available for this query." : "Collected " + count + " items." });
+          const { status, count, note } = statuses[source];
+          emit({ type: "stage", stage: source, source, status: status === "skipped" ? "skipped" : "done",
+            detail: note ?? (status === "skipped" ? "No source available for this query." : "Collected " + count + " items.") });
         }
       } catch {
         for (const source of sources) {
@@ -32,8 +34,14 @@ export async function collect(plan: RouterPlan, seed: AuditEvidence, deadline: n
     }
     tasks.push(collectSource());
   }
-  if (selected.includes("amazon")) run(["amazon"], async () => ({
-    amazon: await fetchAmazonData({ query: plan.queries.primary, asin: plan.asin, domain: "in" }),
+  if (selected.includes("flipkart")) run(["flipkart"], async () => ({
+    flipkart: await fetchFlipkartData({ query: plan.queries.primary, flipkartUrl: plan.flipkartUrl }),
+  }));
+  if (selected.includes("myntra")) run(["myntra"], async () => ({
+    myntra: await fetchMyntraData({ query: plan.queries.primary, myntraUrl: plan.myntraUrl }),
+  }));
+  if (selected.includes("x")) run(["x"], async () => ({
+    x: seed.x ?? await fetchXData({ query: plan.queries.primary, tweetId: plan.tweetId }),
   }));
   if (selected.includes("google_maps")) run(["google_maps"], async () => ({
     maps: await fetchGoogleMapsData({ query: plan.queries.maps || plan.queries.primary, locationHint: plan.locationHint }),

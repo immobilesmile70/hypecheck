@@ -8,17 +8,20 @@ const planSchema = RouterPlanSchema.strict().extend({
   entityName: query, locationHint: query.nullable(),
   queries: z.strictObject({ primary: query, reddit: query, youtube: query, maps: query.optional() }),
 }).refine(plan => {
-  const allowed = sourcesFor(plan.entityType);
+  const allowed = sourcesFor(plan.entityType, "", true);
   return plan.selectedApis.length === new Set(plan.selectedApis).size
     && plan.selectedApis.every(source => allowed.includes(source))
-    && plan.selectedApis.includes(allowed[0])
-    && plan.selectedApis.some(source => source === "youtube" || source === "google_ai_overview")
     && /(?:^|\s)site:reddit\.com(?:\s|$)/i.test(plan.queries.reddit)
     && (plan.entityType !== "PLACE" || !!plan.queries.maps);
 });
 
-function sourcesFor(entityType: EntityType): SourceKey[] {
-  return [entityType === "PLACE" ? "google_maps" : "amazon", "youtube", "google_reddit", "google_ai_overview"];
+function sourcesFor(entityType: EntityType, subject: string, directMyntra: boolean): SourceKey[] {
+  const community: SourceKey[] = ["youtube", "x", "google_reddit", "google_ai_overview"];
+  if (entityType === "PLACE") return ["google_maps", ...community];
+  const electronics = /\b(?:earbuds?|headphones?|laptops?|phones?|chargers?|speakers?|refrigerators?|washers?|appliances?|televisions?)\b/i;
+  const accessory = /\b(?:bags?|covers?|cases?|sleeves?|accessories)\b/i;
+  return directMyntra || !electronics.test(subject) || accessory.test(subject)
+    ? ["flipkart", "myntra", ...community] : ["flipkart", ...community];
 }
 
 export async function routeAudit(hints: InputHints, signal = new AbortController().signal): Promise<RouterPlan> {
@@ -26,13 +29,15 @@ export async function routeAudit(hints: InputHints, signal = new AbortController
     "Return one JSON RouterPlan: entityName, entityType (PRODUCT or PLACE), locationHint (city/area or null),",
     "asin and videoId (given IDs or null), selectedApis, queries {primary, reddit, youtube, maps?}.",
     "Honor the input type hint when present. Identify the subject from the title, caption or visual matches.",
-    "Use the smallest appropriate set: amazon for products or google_maps for places, plus youtube or google_ai_overview",
-    "for hype claims and google_reddit if relevant. Include youtube for a supplied video.",
+    "Always include youtube, x, google_reddit, and google_ai_overview. Add google_maps for places and flipkart for products.",
+    "Include myntra for clothing, footwear, beauty, accessories, lifestyle and ambiguous products.",
     "Include site:reddit.com in the reddit query and a maps query for places.",
   ].join(" "), { query: hints.query, context: hints.context, typeHint: hints.entityType, asin: hints.asin, videoId: hints.videoId }, signal);
-  if (proposed && (!hints.entityType || proposed.entityType === hints.entityType)
-    && (!hints.videoId || proposed.selectedApis.includes("youtube"))) {
-    return { ...proposed, asin: hints.asin ?? null, videoId: hints.videoId ?? null,
+  const direct = { asin: hints.asin ?? null, videoId: hints.videoId ?? null, tweetId: hints.tweetId ?? null,
+    flipkartUrl: hints.flipkartUrl ?? null, myntraUrl: hints.myntraUrl ?? null };
+  if (proposed && (!hints.entityType || proposed.entityType === hints.entityType)) {
+    return { ...proposed, ...direct,
+      selectedApis: sourcesFor(proposed.entityType, proposed.entityName, !!hints.myntraUrl || proposed.selectedApis.includes("myntra")),
       locationHint: proposed.entityType === "PLACE" ? proposed.locationHint : null };
   }
 
@@ -41,8 +46,8 @@ export async function routeAudit(hints: InputHints, signal = new AbortController
   const entityType = hints.entityType ?? (looksLikePlace.test(entityName + " " + (hints.context ?? "")) ? "PLACE" : "PRODUCT");
   const locationHint = entityType === "PLACE" ? entityName.match(/(?:,\s*|\bin\s+)([^,]+)$/i)?.[1]?.trim() ?? null : null;
   return {
-    entityName, entityType, locationHint, asin: hints.asin ?? null, videoId: hints.videoId ?? null,
-    selectedApis: sourcesFor(entityType),
+    entityName, entityType, locationHint, ...direct,
+    selectedApis: sourcesFor(entityType, entityName, !!hints.myntraUrl),
     queries: { primary: entityName, reddit: entityName + " reviews site:reddit.com", youtube: entityName + " review",
       ...(entityType === "PLACE" ? { maps: entityName } : {}) },
   };

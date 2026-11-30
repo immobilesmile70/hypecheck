@@ -6,11 +6,20 @@ describe("browser audit input", () => {
   it.each([
     ["aesthetic café", "Product / Place Text", "text"],
     ["amazon.in/dp/B123456789", "Amazon Link", "url"],
+    ["https://dl.flipkart.com/s/abc", "Flipkart Link", "url"],
+    ["fkrt.it/example", "Flipkart Link", "url"],
+    ["www.flipkart.com/blue-watch/p/example", "Flipkart Link", "url"],
+    ["www.myntra.com/watches/brand/blue-watch/42/buy", "Myntra Link", "url"],
+    ["x.com/reviewer/status/12345?s=20", "X / Twitter Post", "url"],
+    ["mobile.twitter.com/reviewer/status/12345/photo/1", "X / Twitter Post", "url"],
+    ["x.com/reviewer", "Web Link", "url"],
+    ["flipkart.com.example.com/watch", "Web Link", "url"],
     ["maps.app.goo.gl/example", "Google Maps Link", "url"],
     ["https://www.google.co.in/maps/place/Local+Cafe", "Google Maps Link", "url"],
     ["https://m.youtube.com/shorts/A1234567890", "YouTube Short", "url"],
     ["https://youtu.be/A1234567890", "YouTube Video", "url"],
     ["https://www.instagram.com/reel/abc/", "Instagram Reel", "url"],
+    ["https://www.instagram.com/p/abc/", "Instagram Post", "url"],
     ["https://www.instagram.com.example.com/reel/abc/", "Web Link", "url"],
   ])("recognizes %s", (value, label, inputType) => {
     expect(describeInput(value)).toMatchObject({ label, inputType });

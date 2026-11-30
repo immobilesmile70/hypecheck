@@ -80,8 +80,8 @@ export function SmartOmnibox({ audit, query, onQuery, onDemo }: Props) {
     {fallback && <div className="fallback" role="status">
       <p>{fallback.reason}</p>
       {fallback.suggestedAction === "upload_screenshot"
-        ? <button type="button" onClick={() => picker.current?.click()}>Choose a reel screenshot <Paperclip size={15}/></button>
-        : <button type="button" onClick={() => { setAttachment(null); onQuery(""); audit.reset(); field.current?.focus(); }}>Enter a name <ArrowRight size={15}/></button>}
+        ? <button type="button" onClick={() => picker.current?.click()}>Choose a screenshot <Paperclip size={15}/></button>
+        : <button type="button" onClick={() => { field.current?.focus(); field.current?.select(); }}>Enter a name <ArrowRight size={15}/></button>}
     </div>}
     {(issue || audit.error) && <p className="input-error" role="alert">{issue || audit.error}</p>}
     <div id="demo-files" className="demo-files">

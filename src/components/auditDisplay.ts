@@ -1,8 +1,8 @@
 import type { SourceKey } from "@/types/audit";
 
 export const sourceNames: Record<SourceKey, string> = {
-  google_lens: "Google Lens", amazon: "Amazon", google_maps: "Google Maps",
-  youtube: "YouTube", google_reddit: "Reddit", google_ai_overview: "AI Overview",
+  google_lens: "Google Lens", flipkart: "Flipkart", myntra: "Myntra", google_maps: "Google Maps",
+  youtube: "YouTube", x: "X (Twitter)", google_reddit: "Reddit", google_ai_overview: "AI Overview", amazon: "Amazon",
 };
 
 export const demos = [
@@ -24,11 +24,15 @@ export function describeInput(value: string) {
   const host = url.hostname.replace(/^(?:www\.|m\.)/, "");
   let label = "Web Link";
   if (/^amazon\.(?:com|in|co\.uk|ca|de|fr|it|es|co\.jp|com\.au)$/.test(host) || host === "amzn.to" || host === "amzn.in") label = "Amazon Link";
+  else if (["flipkart.com", "dl.flipkart.com", "fkrt.it"].includes(host)) label = "Flipkart Link";
+  else if (host === "myntra.com") label = "Myntra Link";
+  else if ((host === "x.com" || host === "twitter.com" || host === "mobile.twitter.com") && /\/status\/\d+(?:\/|$)/.test(url.pathname)) label = "X / Twitter Post";
   else if (host === "maps.app.goo.gl" || host === "goo.gl" && url.pathname.startsWith("/maps") ||
     /^(?:maps\.)?google\.(?:com|in|co\.in|co\.uk|ca|de|fr|com\.au)$/.test(host) &&
     (host.startsWith("maps.") || url.pathname.startsWith("/maps"))) label = "Google Maps Link";
   else if (host === "youtube.com" || host === "youtu.be") label = url.pathname.startsWith("/shorts/") ? "YouTube Short" : "YouTube Video";
   else if (host === "instagram.com" && /^\/reels?\//.test(url.pathname)) label = "Instagram Reel";
+  else if (host === "instagram.com" && /^\/(?:p|tv)\//.test(url.pathname)) label = "Instagram Post";
   return { label, inputType: "url" as const, query: url.href };
 }
 
