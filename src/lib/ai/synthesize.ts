@@ -57,13 +57,14 @@ export async function synthesize(plan: RouterPlan, evidence: AuditEvidence, fail
   const sourceStatus = sourceStatuses(evidence, failures);
   const excerpts = excerptsFrom(evidence);
   const { scores, sponsorSignals, comparable, realityCount, hypeCount } = metricsFor(evidence, excerpts, sourceStatus);
+  const realityBasis = realityCount ? realityCount + " review and community excerpts" : "the customer rating";
   const report: AuditReport = {
     id: randomUUID(), generatedAt: new Date().toISOString(), cached: false,
     entityType: plan.entityType, entityName: evidence.flipkart?.title || evidence.myntra?.title || evidence.maps?.name || evidence.amazon?.title || plan.entityName,
     scores, sponsorSignals, sourceStatus, contradictions: [], redFlags: [], alternatives: [],
     verdictLabel: comparable ? (hypeCount > 0 && scores.hypeGap >= 20 ? "OVERHYPED" :
       scores.realityScore >= 65 && scores.hypeGap <= 0 ? "LEGIT HYPE" : "MIXED REALITY") : "INSUFFICIENT DATA",
-    verdictSummary: comparable ? (hypeCount ? "Compared " + hypeCount + " claim excerpts with " + realityCount + " review and community excerpts."
+    verdictSummary: comparable ? (hypeCount ? "Compared " + hypeCount + " claim excerpts with " + realityBasis + "."
       : "Based on " + realityCount + " review and community excerpts. No promotional claims appeared in this sample.")
       : "Too little evidence to compare promotional claims with customer experiences.",
     rawEvidence: { amazon: evidence.amazon?.reviews, maps: evidence.maps?.reviews, youtube: evidence.youtube?.videos,

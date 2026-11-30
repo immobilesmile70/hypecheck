@@ -108,7 +108,8 @@ export function metricsFor(evidence: AuditEvidence, excerpts: Excerpt[], sourceS
   const promotional = hype.filter(item => /\b(best|perfect|amazing|must[- ](?:have|visit)|flawless|incredible|love|excellent|game[- ]changer)\b/i.test(item.text));
   const hypeScore = hype.length ? 45 + Math.round(45 * promotional.length / hype.length) + (phrases.size ? 10 : 0) : 40;
   const realityCount = excerpts.length - hype.length;
-  const comparable = realityCount > 0 && (hype.length > 0 || realityCount >= 2 || rating !== undefined);
+  const comparable = (hype.length > 0 && (realityCount > 0 || rating !== undefined))
+    || realityCount >= 2 || (realityCount > 0 && rating !== undefined);
   const successful = Object.values(sourceStatus).filter(s => s.status === "ok" && s.count > 0).length;
   const confidence = comparable ? Math.min(100, 10 * successful + 5 * Math.min(realityCount, 8) + 2 * Math.min(hype.length, 10)) : 0;
   const critical = evidence.amazon?.reviews.filter(r => r.rating !== undefined && r.rating <= 3).length ?? 0;
