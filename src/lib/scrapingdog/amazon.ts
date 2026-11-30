@@ -1,6 +1,7 @@
 import type { NormalizedAmazonData } from "@/types/audit";
 import { scrapingdogGet } from "./client";
 import { number, rows, text, webUrl } from "./fields";
+import { isMismatchedMerch, matchesProductQuery } from "./marketplace";
 
 function verified(value: unknown) {
   if (typeof value === "boolean") return value;
@@ -31,7 +32,8 @@ async function findAsin(query: string, domain: string) {
   const search = await scrapingdogGet<Record<string, unknown>>("/amazon/search", { query, domain }, 10_000)
     .catch(() => null);
   const organic = rows(search?.results).find(item => item.sponsored !== true
-    && item.is_sponsored !== true && /^[A-Z0-9]{10}$/i.test(text(item.asin) ?? ""));
+    && item.is_sponsored !== true && /^[A-Z0-9]{10}$/i.test(text(item.asin) ?? "")
+    && (!text(item.title) || matchesProductQuery(text(item.title)!, query)));
   if (organic) return text(organic.asin)?.toUpperCase();
 
   const results = await scrapingdogGet<Record<string, unknown>>("/google", {
@@ -42,6 +44,8 @@ async function findAsin(query: string, domain: string) {
     if (!link) continue;
     const url = new URL(link);
     if (!/(^|\.)amazon\.in$/i.test(url.hostname)) continue;
+    const itemTitle = text(item.title);
+    if (itemTitle && !matchesProductQuery(itemTitle, query)) continue;
     const asin = url.pathname.match(/\/dp\/([A-Z0-9]{10})(?:\/|$)/i)?.[1];
     if (asin) return asin.toUpperCase();
   }
@@ -50,11 +54,16 @@ async function findAsin(query: string, domain: string) {
 export async function fetchAmazonData({ query, asin, domain = "in" }: {
   query: string; asin?: string | null; domain?: string;
 }): Promise<NormalizedAmazonData> {
-  asin = text(asin)?.toUpperCase() ?? await findAsin(query.trim(), domain);
+  const directAsin = text(asin)?.toUpperCase();
+  asin = directAsin ?? await findAsin(query.trim(), domain);
   if (!asin) return { asin: null, reviews: [], defectSnippets: [] };
   const product = await scrapingdogGet<Record<string, unknown>>("/amazon/product", {
     domain, asin, country: domain === "in" ? "in" : "us",
   });
+  const title = text(product.title);
+  if (!directAsin && query.trim() && title && isMismatchedMerch(title, query)) {
+    return { asin: null, reviews: [], defectSnippets: [] };
+  }
   const reviews = rows(product.customer_reviews).flatMap(item => {
     const quote = text(item.review_snippet) ?? text(item.review) ?? text(item.review_title);
     if (!quote) return [];

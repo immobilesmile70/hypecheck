@@ -4,8 +4,10 @@ import { RouterPlanSchema, type EntityType, type RouterPlan, type SourceKey } fr
 import { jsonModel } from "./jsonModel";
 
 const query = z.string().trim().min(1).max(400);
+const categorySchema = z.enum(["electronics", "consumable", "fashion_beauty", "general", "place"]).optional();
 const planSchema = RouterPlanSchema.strict().extend({
   entityName: query, locationHint: query.nullable(),
+  category: categorySchema,
   queries: z.strictObject({ primary: query, reddit: query, youtube: query, maps: query.optional() }),
 }).refine(plan => {
   const allowed = sourcesFor(plan.entityType, "", true, true);
@@ -15,16 +17,30 @@ const planSchema = RouterPlanSchema.strict().extend({
     && (plan.entityType !== "PLACE" || !!plan.queries.maps);
 });
 
-const instamartCategory = /\b(?:grocer(?:y|ies)|food|beverages?|drinks?|snacks?|chips|cookies?|biscuits?|chocolate|tea|coffee|milk|curd|yogurt|juice|soda|rice|flour|atta|cereal|oats|noodles?|spices?|supplements?|protein|creatine|vitamins?|skincare|skin care|personal care|serum|sunscreen|moisturi[sz]ers?|shampoo|soaps?|face wash|body wash|toothpaste|sanitary pads?|household|detergents?|cleaners?|dishwash(?:ing)?|tissues?)\b/i;
+const instamartCategory = /\b(?:grocer(?:y|ies)|food|beverages?|drinks?|coke|cola|pepsi|sprite|fanta|soda|juice|water|tea|coffee|milk|curd|yogurt|snacks?|chips|cookies?|biscuits?|chocolate|bread|butter|cheese|paneer|rice|flour|atta|cereal|oats|muesli|noodles?|pasta|spices?|honey|jam|ketchup|supplements?|protein|creatine|vitamins?|electrolytes?|skincare|skin care|personal care|serum|sunscreen|moisturi[sz]ers?|shampoo|soaps?|face wash|body wash|toothpaste|sanitary pads?|household|detergents?|cleaners?|dishwash(?:ing)?|tissues?)\b/i;
 
-function sourcesFor(entityType: EntityType, subject: string, directMyntra: boolean, includeInstamart = false): SourceKey[] {
+const fashionBeautyCategory = /\b(?:shirts?|t[- ]?shirts?|tees?|hoodies?|sweatshirts?|jeans|trousers?|dresses?|kurtas?|kurtis?|jackets?|shoes?|sneakers?|footwear|sandals?|heels?|watches?|bags?|backpacks?|wallets?|sunglasses|jewellery|jewelry|fashion|apparel|clothing|skincare|skin care|makeup|lipstick|foundation|perfume|fragrance|serum|sunscreen|moisturi[sz]ers?|shampoo|conditioner|hair oil|face wash|lotion|cream|beauty|grooming|accessories)\b/i;
+
+const electronicsCategory = /\b(?:iphones?|smartphones?|phones?|mobiles?|android|samsung\s+galaxy|oneplus|pixel|redmi|realme|xiaomi|vivo|oppo|motorola|nothing\s+phone|earbuds?|airpods?|headphones?|earphones?|neckbands?|speakers?|soundbars?|laptops?|macbooks?|notebooks?|tablets?|ipads?|kindles?|smartwatches?|watches?\s+ultra|cameras?|dslr|gopro|ps5|xbox|nintendo|consoles?|monitors?|keyboards?|mice|mouse|routers?|printers?|ssd|gpu|chargers?|power\s*banks?|trimmers?|hair\s*dryers?|air\s*fryers?|refrigerators?|washers?|microwaves?|vacuums?|appliances?|televisions?|tvs?)\b/i;
+
+function sourcesFor(
+  entityType: EntityType,
+  subject: string,
+  directMyntra: boolean,
+  includeInstamart = false,
+  category?: z.infer<typeof categorySchema>,
+): SourceKey[] {
   const community: SourceKey[] = ["youtube", "x", "google_reddit", "google_ai_overview"];
-  if (entityType === "PLACE") return ["google_maps", ...community];
-  const electronics = /\b(?:earbuds?|headphones?|laptops?|phones?|chargers?|speakers?|refrigerators?|washers?|appliances?|televisions?)\b/i;
+  if (entityType === "PLACE" || category === "place") return ["google_maps", ...community];
+  const electronics = category === "electronics" || electronicsCategory.test(subject);
   const accessory = /\b(?:bags?|covers?|cases?|sleeves?|accessories)\b/i;
   const marketplaces: SourceKey[] = ["amazon", "flipkart"];
-  if (directMyntra || !electronics.test(subject) || accessory.test(subject)) marketplaces.push("myntra");
-  if (!electronics.test(subject) && (includeInstamart || instamartCategory.test(subject))) marketplaces.push("swiggy_instamart");
+  const isConsumable = category === "consumable" || instamartCategory.test(subject);
+  const isFashionOrBeauty = category === "fashion_beauty"
+    || fashionBeautyCategory.test(subject)
+    || (!electronics && !isConsumable && accessory.test(subject));
+  if (directMyntra || (isFashionOrBeauty && !electronics)) marketplaces.push("myntra");
+  if (!electronics && (includeInstamart || isConsumable)) marketplaces.push("swiggy_instamart");
   return [...marketplaces, ...community];
 }
 
@@ -43,21 +59,24 @@ function coreSubject(name: string) {
 
 export async function routeAudit(hints: InputHints, signal = new AbortController().signal): Promise<RouterPlan> {
   const proposed = await jsonModel(planSchema, [
-    "Return one JSON RouterPlan: entityName, entityType (PRODUCT or PLACE), locationHint (city/area or null),",
+    "Return one JSON RouterPlan: entityName, entityType (PRODUCT or PLACE), category (electronics|consumable|fashion_beauty|general|place), locationHint (city/area or null),",
     "asin and videoId (given IDs or null), selectedApis, queries {primary, reddit, youtube, maps?}.",
     "Honor the input type hint when present. Identify the subject from the title, caption or visual matches.",
     "Always include youtube, x, google_reddit, and google_ai_overview. Add google_maps for places and amazon and flipkart for products.",
-    "Include myntra for clothing, footwear, beauty, accessories, lifestyle and ambiguous products.",
-    "Include swiggy_instamart only for groceries, food, beverages, snacks, supplements, personal care, skincare and household consumables.",
+    "Include myntra ONLY for fashion_beauty (clothing, footwear, beauty, skincare, bags, accessories).",
+    "Include swiggy_instamart ONLY for consumable (groceries, food, beverages, snacks, supplements, personal care, skincare, household consumables).",
     "Keep queries.reddit short (3-5 core brand+product words plus site:reddit.com, never long SEO pack/size words) and keep queries.youtube concise.",
     "Include a maps query for places.",
   ].join(" "), { query: hints.query, context: hints.context, typeHint: hints.entityType, asin: hints.asin, videoId: hints.videoId }, signal);
   const direct = { asin: hints.asin ?? null, videoId: hints.videoId ?? null, tweetId: hints.tweetId ?? null,
     flipkartUrl: hints.flipkartUrl ?? null, myntraUrl: hints.myntraUrl ?? null };
   if (proposed && (!hints.entityType || proposed.entityType === hints.entityType)) {
-    return { ...proposed, ...direct,
+    const { category, ...rest } = proposed;
+    return { ...rest, ...direct,
       selectedApis: sourcesFor(proposed.entityType, proposed.entityName,
-        !!hints.myntraUrl || proposed.selectedApis.includes("myntra"), proposed.selectedApis.includes("swiggy_instamart")),
+        !!hints.myntraUrl || proposed.selectedApis.includes("myntra"),
+        proposed.selectedApis.includes("swiggy_instamart"),
+        category),
       locationHint: proposed.entityType === "PLACE" ? proposed.locationHint : null };
   }
 

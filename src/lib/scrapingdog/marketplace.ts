@@ -27,9 +27,35 @@ function isAdListing(item: Item, url: string) {
   return false;
 }
 
+const merchPattern = /\b(?:t[- ]?shirts?|tees?|hoodies?|sweatshirts?|kurtas?|kurtis?|shirts?|tops?|dresses?|jeans|trousers?|posters?|wall\s*art|stickers?|keychains?|fridge\s*magnets?|phone\s*cases?|back\s*covers?|mobile\s*covers?|coffee\s*mugs?|printed\s*mugs?|typography|printed|apparel|clothing|merch|cases?|covers?|bumpers?|tempered\s*glass|screen\s*protectors?|screen\s*guards?|lens\s*protectors?|chargers?|adapters?|cables?|straps?|bands?|pouches?|sleeves?|skins?|stands?|mounts?|holders?|docks?|ear\s*tips?|dummy)\b/i;
+
+export function isMismatchedMerch(candidate: string, query: string) {
+  if (merchPattern.test(candidate) && !merchPattern.test(query)) return true;
+  // Reject "Accessory for <Device>" / "Compatible with <Device>" listings when searching for the device itself.
+  const qWords = query.trim().toLowerCase().match(/[a-z0-9]{2,}/g) ?? [];
+  if (qWords.length >= 1 && !/\b(?:for|compatible|fits)\b/i.test(query)) {
+    const escaped = qWords.slice(0, 3).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
+    if (new RegExp(`\\b(?:for|compatible\\s+with|fits)\\s+(?:apple\\s+|samsung\\s+)?${escaped}\\b`, "i").test(candidate)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function queryTokens(value: string) {
   return [...new Set((value.toLowerCase().match(/[a-z0-9]{2,}/g) ?? [])
     .filter(w => !/^(?:for|the|and|with|men|women|pack|online|india|buy|ml|gm|kg|cm)$/.test(w)))];
+}
+
+export function matchesProductQuery(candidate: string, query: string) {
+  if (!candidate.trim()) return false;
+  if (isMismatchedMerch(candidate, query)) return false;
+  const tokens = queryTokens(query);
+  if (!tokens.length) return true;
+  const lower = candidate.toLowerCase();
+  const hits = tokens.filter(t => lower.includes(t)).length;
+  const required = tokens.length <= 2 ? tokens.length : Math.ceil(tokens.length * 0.6);
+  return hits >= required;
 }
 
 function itemTitle(item: Item) {
@@ -38,7 +64,7 @@ function itemTitle(item: Item) {
 
 export function bestListing(response: Item, domain: string, query?: string): { url: string; item: Item } | undefined {
   const data = { ...response, ...row(response.result) };
-  const candidates: Array<{ url: string; item: Item; score: number; hasRating: boolean; index: number }> = [];
+  const candidates: Array<{ url: string; item: Item; score: number; hasText: boolean; hasRating: boolean; index: number }> = [];
   const tokens = query ? queryTokens(query) : [];
   const items = [data.results, data.search_results, data.products].flatMap(rows);
 
@@ -52,17 +78,27 @@ export function bestListing(response: Item, domain: string, query?: string): { u
     const title = itemTitle(item).toLowerCase();
     const brand = (text(item.brand) ?? "").toLowerCase();
     const pathWords = new URL(url).pathname.toLowerCase().replace(/[^a-z0-9]+/g, " ");
-    const haystack = (title + " " + brand).trim() || pathWords;
+    const combinedText = (title + " " + brand).trim();
+    const haystack = combinedText || pathWords;
+    if (query && isMismatchedMerch(haystack + " " + pathWords, query)) return;
     const score = tokens.length ? tokens.filter(t => haystack.includes(t)).length : 1;
     const hasRating = number(item.rating) !== undefined;
-    candidates.push({ url, item, score, hasRating, index });
+    candidates.push({ url, item, score, hasText: Boolean(combinedText), hasRating, index });
   });
 
   if (!candidates.length) return undefined;
   if (tokens.length) {
-    const matched = candidates.filter(c => c.score > 0);
+    const strictMin = tokens.length <= 2 ? tokens.length : Math.ceil(tokens.length * 0.6);
+    const asksCombo = /\b(?:combo|bundle|hamper)\b/i.test(query ?? "");
+    const matched = candidates.filter(c => c.score >= (c.hasText ? strictMin : 1));
     if (!matched.length) return undefined;
-    matched.sort((a, b) => (b.score - a.score) || (Number(b.hasRating) - Number(a.hasRating)) || (a.index - b.index));
+    const rank = (c: typeof matched[number]) => {
+      const label = itemTitle(c.item);
+      const comboPenalty = !asksCombo && /\b(?:combo|bundle|hamper)\b/i.test(label) ? 50 : 0;
+      const extraWords = (label.match(/\S+/g)?.length ?? 0);
+      return c.score * 100 - extraWords - comboPenalty;
+    };
+    matched.sort((a, b) => (rank(b) - rank(a)) || (Number(b.hasRating) - Number(a.hasRating)) || (a.index - b.index));
     return { url: matched[0].url, item: matched[0].item };
   }
   return { url: candidates[0].url, item: candidates[0].item };

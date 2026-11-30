@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { matchesProductQuery } from "@/lib/scrapingdog/marketplace";
 import { AuditReportSchema, type AuditEvidence, type AuditReport, type RouterPlan, type SourceKey } from "@/types/audit";
 import { excerptsFrom, instamartListing, metricsFor, modelExcerpts } from "./evidence";
 import { jsonModel } from "./jsonModel";
@@ -77,11 +78,7 @@ function marketplaceEvidence(listing?: AuditEvidence["flipkart"]) {
 
 function matchingTitle(candidate: string | undefined, anchor: string) {
   if (!candidate) return undefined;
-  const tokens = (anchor.toLowerCase().match(/[a-z0-9]{3,}/g) ?? [])
-    .filter(w => !/^(?:with|for|the|and|pack|online|india|buy|250ml|100g)$/.test(w));
-  if (!tokens.length) return candidate;
-  const lower = candidate.toLowerCase();
-  return tokens.some(token => lower.includes(token)) ? candidate : undefined;
+  return matchesProductQuery(candidate, anchor) ? candidate : undefined;
 }
 
 export async function synthesize(plan: RouterPlan, evidence: AuditEvidence, failures: Partial<Record<SourceKey, string>> = {},
@@ -98,11 +95,15 @@ export async function synthesize(plan: RouterPlan, evidence: AuditEvidence, fail
   }
   const { scores, sponsorSignals, comparable, realityCount, hypeCount } = metricsFor(evidence, excerpts, sourceStatus);
   const realityBasis = realityCount ? realityCount + " review and community excerpts" : "customer ratings";
-  const entityName = matchingTitle(evidence.flipkart?.title, plan.entityName)
-    || matchingTitle(evidence.myntra?.title, plan.entityName)
+  const flipkartMatch = matchingTitle(evidence.flipkart?.title, plan.entityName);
+  const myntraMatch = matchingTitle(evidence.myntra?.title, plan.entityName);
+  const amazonMatch = matchingTitle(amazon?.title, plan.entityName);
+  const instamartMatch = matchingTitle(instamart?.title, plan.entityName);
+  const entityName = flipkartMatch
+    || myntraMatch
     || evidence.maps?.name
-    || amazon?.title
-    || matchingTitle(instamart?.title, plan.entityName)
+    || amazonMatch
+    || instamartMatch
     || plan.entityName;
   const report: AuditReport = {
     id: randomUUID(), generatedAt: new Date().toISOString(), cached: false,
@@ -121,7 +122,10 @@ export async function synthesize(plan: RouterPlan, evidence: AuditEvidence, fail
       flipkart: marketplaceEvidence(evidence.flipkart), myntra: marketplaceEvidence(evidence.myntra), x: evidence.x?.posts,
       reddit: evidence.reddit?.threads, aiOverview: evidence.aiOverview },
   };
-  const image = evidence.flipkart?.imageUrl ?? evidence.myntra?.imageUrl ?? amazon?.imageUrl ?? instamart?.imageUrl;
+  const image = (flipkartMatch ? evidence.flipkart?.imageUrl : undefined)
+    ?? (myntraMatch ? evidence.myntra?.imageUrl : undefined)
+    ?? (amazonMatch ? amazon?.imageUrl : undefined)
+    ?? (instamartMatch ? instamart?.imageUrl : undefined);
   if (image && /^https?:\/\//i.test(image) && URL.canParse(image)) {
     report.imageUrl = image;
   }

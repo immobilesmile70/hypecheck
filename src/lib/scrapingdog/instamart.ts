@@ -20,14 +20,21 @@ export async function fetchInstamartData({ query, pincode = "560001" }: {
   const result = await scrapingdogGet<Record<string, unknown>>("/swiggy/instamart/search", {
     query: query.trim(), pincode: effectivePincode,
   });
+  const minScore = terms.size <= 2 ? terms.size : Math.ceil(terms.size * 0.6);
+  const asksCombo = /\b(?:combo|bundle|hamper)\b/i.test(query);
   let product;
-  let bestScore = 0;
+  let bestRank = -Infinity;
   for (const item of rows(result.products)) {
     if (item.is_sponsored === true || !text(item.spin_id)) continue;
-    const names = new Set(words([item.name, item.product, item.brand].map(text).filter(Boolean).join(" ")));
+    const label = [item.name, item.product, item.brand].map(text).filter(Boolean).join(" ");
+    const nameWords = words(label);
+    const names = new Set(nameWords);
     const score = [...terms].filter(term => names.has(term)).length;
-    if (score > bestScore) {
-      bestScore = score;
+    if (score < minScore) continue;
+    const comboPenalty = !asksCombo && /\b(?:combo|bundle|hamper|&)\b/i.test(label) ? 50 : 0;
+    const rank = score * 100 - nameWords.length - comboPenalty;
+    if (rank > bestRank) {
+      bestRank = rank;
       product = item;
     }
   }

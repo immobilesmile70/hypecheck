@@ -367,6 +367,25 @@ describe("routing and synthesis", () => {
     expect(report.verdictSummary).toContain("4 review and community excerpts");
   });
 
+  it("routes phone queries like iPhone 15 to electronics marketplaces and excludes Myntra and Instamart", async () => {
+    const plan = await routeAudit({ query: "iPhone 15", evidence: {} });
+    expect(plan.selectedApis).toEqual(["amazon", "flipkart", "youtube", "x", "google_reddit", "google_ai_overview"]);
+  });
+
+  it("routes beverage queries like diet coke to Instamart instead of Myntra and rejects merch titles", async () => {
+    const plan = await routeAudit({ query: "diet coke", evidence: {} });
+    expect(plan.selectedApis).toContain("swiggy_instamart");
+    expect(plan.selectedApis).not.toContain("myntra");
+    const report = await synthesize(plan, {
+      myntra: { url: "https://www.myntra.com/tshirts/1/buy", title: "Harbiwore Diet Coke paglu Men Typography Printed T-shirt",
+        imageUrl: "https://example.org/tshirt.jpg", averageRating: 4.1, reviews: [] },
+      instamart: { spinId: "1", title: "Diet Coke", imageUrl: "https://example.org/can.jpg", averageRating: 4.5, inStock: true },
+      youtube: { videos: [{ videoId, title: "Diet Coke review", transcript: [], matchedPhrases: [] }] },
+    });
+    expect(report.entityName).toBe("Diet Coke");
+    expect(report.imageUrl).toBe("https://example.org/can.jpg");
+  });
+
   it.each(["flipkart", "myntra"] as const)("compares captionless video metadata with a %s listing rating", async source => {
     const plan = await routeAudit({ query: "Trail shirt", evidence: {} });
     const listing = { url: source === "flipkart" ? listings[0].url : listings[1].url, reviews: [], averageRating: 4.4 };

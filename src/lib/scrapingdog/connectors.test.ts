@@ -417,6 +417,25 @@ describe("offline connectors", () => {
     expect(mock).toHaveBeenCalledTimes(2);
   });
 
+  it("rejects printed merch T-shirts for beverages and phone cases/covers when searching for a phone", async () => {
+    upstream(url => {
+      if (url.pathname === "/myntra/search") return { search_results: [
+        { productName: "Harbiwore Diet Coke paglu Men Typography Printed T-shirt", landingPageUrl: "tshirts/harbiwore/123/buy" },
+      ] };
+      if (url.pathname === "/flipkart/search") return { search_results: [
+        { title: "Spigen Liquid Air Back Case for iPhone 15", url: "https://www.flipkart.com/spigen-case/p/itm0" },
+        { title: "Tempered Glass Screen Protector Compatible with iPhone 15", url: "https://www.flipkart.com/glass/p/itm1" },
+        { title: "Apple iPhone 15 (Black, 128 GB)", url: "https://www.flipkart.com/apple-iphone-15-black-128-gb/p/itm2", rating: "4.6" },
+      ] };
+      return { product_results: { title: "Apple iPhone 15 (Black, 128 GB)", rating: "4.6" } };
+    });
+    expect(await fetchMyntraData({ query: "diet coke" })).toEqual({ url: null, reviews: [] });
+    expect(await fetchFlipkartData({ query: "iPhone 15" })).toMatchObject({
+      url: "https://www.flipkart.com/apple-iphone-15-black-128-gb/p/itm2",
+      title: "Apple iPhone 15 (Black, 128 GB)",
+    });
+  });
+
   it("validates each registered demo with live scraping disabled", () => {
     vi.stubEnv("ENABLE_LIVE_SCRAPING", "false");
     const ids = listPresets().map(preset => preset.id);
