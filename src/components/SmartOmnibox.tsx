@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { ArrowRight, Camera, Headphones, MapPin, Paperclip, Search, Wheat, X } from "lucide-react";
+import { ArrowRight, Camera, Headphones, Paperclip, Search, Wheat, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { AuditClient } from "@/hooks/useAuditStream";
 import { demos, describeInput } from "./auditDisplay";
@@ -12,11 +12,12 @@ interface Props {
   onQuery: (value: string) => void;
   onSubmitAudit: () => void;
   onDemo: (id: string, title: string) => void;
+  showDemos?: boolean;
 }
 
-const icons = [Wheat, Headphones, MapPin];
+const icons = [Wheat, Headphones];
 
-export function SmartOmnibox({ audit, query, onQuery, onDemo, onSubmitAudit }: Props) {
+export function SmartOmnibox({ audit, query, onQuery, onDemo, onSubmitAudit, showDemos = true }: Props) {
   const picker = useRef<HTMLInputElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const [attachment, setAttachment] = useState<{ file: File; url: string } | null>(null);
@@ -86,7 +87,7 @@ export function SmartOmnibox({ audit, query, onQuery, onDemo, onSubmitAudit }: P
         : <button type="button" onClick={() => { field.current?.focus(); field.current?.select(); }}>Enter a name <ArrowRight size={15}/></button>}
     </div>}
     {(issue || audit.error) && <p className="input-error" role="alert">{issue || audit.error}</p>}
-    <div id="demo-files" className="demo-files">
+    {showDemos && <div id="demo-files" className="demo-files">
       <span className="field-label">Try a saved demo</span>
       <div className="demo-list">{demos.map((demo, index) => {
         const Icon = icons[index];
@@ -94,6 +95,6 @@ export function SmartOmnibox({ audit, query, onQuery, onDemo, onSubmitAudit }: P
           <Icon size={16} /><span>{demo.title}<small>{demo.kind}</small></span>
         </button>;
       })}</div>
-    </div>
+    </div>}
   </div>;
 }

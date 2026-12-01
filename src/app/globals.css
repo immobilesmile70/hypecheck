@@ -105,9 +105,6 @@ main { flex: 1; }
 .workspace-head h1 { font-size: 28px; font-weight: 650; letter-spacing: -.055em; }
 .quiet { color: var(--muted); font-size: 13px; }
 .workspace-input { padding-block: 22px; border-bottom: 1px solid var(--rule); }
-.active-input .omnibox { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); column-gap: 32px; }
-.active-input .demo-files { grid-column: 2; grid-row: 1; margin: 0; }
-.active-input .input-error, .active-input .fallback { grid-column: 1/-1; }
 .attachment, .fallback, .input-error { margin-top: 12px; padding: 10px; background: var(--panel); font-size: 14px; }
 .attachment { display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere; }
 .attachment img { flex: none; width: 48px; height: 48px; object-fit: cover; }
@@ -169,8 +166,7 @@ main { flex: 1; }
 .report { overflow-wrap: anywhere; }
 .sample-notice { margin-top: 18px; padding: 10px 14px; border: 1px solid var(--rule); color: var(--muted); font-size: 14px; }
 .verdict { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: clamp(18px, 4vw, 64px); align-items: center;
-  margin-block: 22px; padding: clamp(16px, 3vw, 42px); border: 1px solid var(--rule); border-radius: 28px;
-  background: radial-gradient(ellipse at 0% 40%, #323a29, var(--panel) 65%); }
+  margin-block: 22px; padding: clamp(16px, 3vw, 42px); }
 .verdict h2 { margin-top: 13px; font-size: 18px; font-weight: 550; }
 .verdict-stamp { display: block; margin-block: 5px; color: var(--lime); font: 400 clamp(21px, 3.2vw, 44px)/1.05 var(--serif); letter-spacing: -.045em; }
 .verdict p { font-size: 14px; line-height: 1.55; max-width: 62ch; }
@@ -254,8 +250,6 @@ dialog::backdrop { background: rgb(5 7 4 / 82%); }
 @media (max-width: 1000px) {
   .lead { gap: 28px; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
   .demo-list button { padding: 7px 9px; }
-  .active-input .omnibox { display: block; }
-  .active-input .demo-files { margin-top: 10px; }
 }
 @media (max-width: 760px) {
   .wrap { width: calc(100% - 36px); }

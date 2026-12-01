@@ -42,7 +42,7 @@ export function AuditDesk({ preview }: { preview: FeaturedPreview }) {
     requestAnimationFrame(() => window.scrollTo({ top: 0,
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }));
   }
-  const input = <SmartOmnibox key={inputKey} audit={audit} query={query} onQuery={setQuery} onDemo={runDemo} onSubmitAudit={scrollToDesk}/>;
+  const input = <SmartOmnibox key={inputKey} audit={audit} query={query} onQuery={setQuery} onDemo={runDemo} onSubmitAudit={scrollToDesk} showDemos={idle}/>;
 
   return <div className="app-shell">
     <a className="skip-link" href="#desk">Skip to audit desk</a>
